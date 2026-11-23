@@ -421,3 +421,29 @@ input validation error maps to the finite category `json_mode_input_required`.
 Only safe classified diagnostics are exposed to the workbench. Restored failed
 turns display their saved category. Historical generic errors keep their original
 classification. No new retry or fall-through is introduced.
+
+## Discussion effort for a single turn (local 0.4.2 work)
+
+`GET /settings/agent/discussion-effort` projects the resolved discussion
+`profile_id`, `model`, `configured` preference and `options` without contacting
+a vendor. Explicit model discovery can supply an account-scoped effort catalog.
+The server keeps recognized levels only, including an explicitly empty list.
+For known official models without cached metadata it uses protocol-specific
+capabilities. Unrecognized gateways receive their default settings.
+
+Both Main turn endpoints accept optional `reasoning_effort`,
+`expected_profile_id` and `expected_model`. Omitted or null effort inherits
+the discussion configuration. An explicit `provider_default` clears overrides
+for the Main request. A level must be offered on the resolved route. Validate
+pins and levels before the first model dispatch. A changed selection fails
+closed. The effective preference is recorded in Main execution provenance.
+The profile, Writer choice, title task and the separate simulated actor
+request keep their own settings.
+
+Responses uses `reasoning.effort`. Supported official Chat Completions
+connections use `reasoning_effort`; DeepSeek additionally supports the
+thinking toggle. Supported Anthropic models use `output_config.effort`
+and the applicable thinking configuration. Streaming does not imply that a
+provider discloses reasoning text. The public UI consumes status only.
+
+Protocol references for the available controls include [OpenAI reasoning effort](https://developers.openai.com/api/docs/guides/reasoning#reasoning-effort), [ChatGPT plan streaming](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference), [DeepSeek thinking modes](https://api-docs.deepseek.com/guides/thinking_mode/) and [Claude effort](https://platform.claude.com/docs/en/build-with-claude/effort). Model-specific options may change; explicit, recent plan catalog metadata takes precedence over baked-in model defaults.

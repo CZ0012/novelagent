@@ -681,3 +681,22 @@ calling it, checks project language before/after, and commits only if title
 version/state still match. Manual rename always wins. Failure, ambiguous result,
 interrupted started jobs, opt-out and restart never trigger paid retries or bulk
 renaming old sessions. A title failure cannot discard the already-created session.
+
+## Incremental Main Agent turns (local 0.4.2 work)
+
+POST to the normal turn endpoint with `/stream` appended for an
+`application/x-ndjson` response. Both endpoints share one turn claim, one
+budget and one canonical journal. Opening the stream never starts a second turn.
+Non-terminal events are `status` (working/thinking), `tool_activity` (validated
+tool name and started/completed), `text_delta` (provisional decoded characters
+of the Main finish message only) and `text_reset` (discard the current preview).
+A connected client receives one `result` with the ordinary session envelope
+or one `error` with a safe category. Preflight failures may return an ordinary
+HTTP error. The final session replaces all previews. Raw command chunks,
+reasoning text, tool arguments and child simulation output stay out of the
+public progress events. Unvalidated deltas are never durable evidence.
+
+Servers bound concurrent stream workers and temporary buffers. Disconnecting
+an observer lets its already-authorized turn finish within the original budget.
+Read the session to reconcile; do not repost to reattach. Tool and output
+validation, permission checks and CAS remain authoritative.

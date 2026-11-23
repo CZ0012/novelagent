@@ -487,9 +487,10 @@ export type AgentPermissionLevel = "read_only" | "read_generate" | "full";
 
 export type ModelProtocol = "chat_completions" | "responses" | "anthropic_messages";
 export type ReasoningEffort = "low" | "high" | "max";
+export type TurnReasoningEffort = ReasoningEffort | "none" | "minimal" | "medium" | "xhigh" | "ultra";
 export type ThinkingMode = "provider_default" | "enabled" | "disabled";
 export type ModelTask = "planning" | "writing" | "revision" | "discussion" | "extraction" | "continuity";
-export type ModelExecution = { task: ModelTask; profile_id: string; profile_name: string; protocol: ModelProtocol; model: string; auth_mode?: "api_key" | "chatgpt_plan"; thinking_mode?: ThinkingMode | null; reasoning_effort?: ReasoningEffort };
+export type ModelExecution = { task: ModelTask; profile_id: string; profile_name: string; protocol: ModelProtocol; model: string; auth_mode?: "api_key" | "chatgpt_plan"; thinking_mode?: ThinkingMode | null; reasoning_effort?: TurnReasoningEffort | null };
 export type ConnectionProfile = { auth_mode?: "api_key" | "chatgpt_plan"; chatgpt_account_id?: string | null; account_ready?: boolean; id: string; name: string; protocol: ModelProtocol; base_url: string; model: string; json_mode: boolean; thinking_mode?: ThinkingMode; reasoning_effort?: ReasoningEffort | null; api_key_configured: boolean; api_key_preview?: string | null };
 export type ConnectionProfileUpdate = Pick<ConnectionProfile, "auth_mode" | "chatgpt_account_id" | "id" | "name" | "protocol" | "base_url" | "model" | "json_mode" | "thinking_mode" | "reasoning_effort"> & { api_key?: string | null; clear_api_key?: boolean };
 export type TaskAssignments = Partial<Record<ModelTask, string | null>>;

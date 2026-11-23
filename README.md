@@ -24,6 +24,10 @@ StoryGraph Agent 是中文优先的本地小说写作工作台：**上方读写�
 
 在 **作品资料 → 项目笔记** 写下长期协作指令。主 Agent 可在正常对话中记录偏好、作者决定和待定灵感。每条记忆能查看原消息、修改或撤回。重新打开作品可恢复上次章场和会话，角色与 Writer 仍按本场授权获取信息。
 
+### 本地开发中的实时对话
+
+输入框旁的「思考强度」按当前主 Agent 连接和模型列出可用档位。工作台会显示处理状态、服务商发出的思考信号、正在使用的工具及逐段到达的答复。断线后可刷新查看已保存的会话。此改动在本地开发分支上等待并入 0.4.2，当前签名发布仍是 0.4.1。
+
 ### 从灵感到已审草稿
 
 1. 在 Windows 模型设置中选 **Continue with ChatGPT**，在 OpenAI 官方页批准套餐使用，获取可用模型后，直接点 **保存并用于主 Agent**。只希望备用时选 **仅保存连接**。也可以继续使用 API Key 连接。套餐和 API 分别计量，ChatGPT 用量可在账号设置中管理。[官方用量说明](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites)
@@ -125,6 +129,10 @@ Version 0.4.1 fixes a Responses JSON-mode input error that could stop the Main A
 Switch between chapters and conversations in the sidebar. Search titles or messages to return to the original exchange. Start a conversation with one message. When enabled, automatic naming can use one short request on a known lightweight model on the same connection. The opening text remains the title if a model is unavailable, and manual renames take precedence. Model connection settings let you disable naming or specify a title model.
 
 Open the project notebook to edit instructions and see the preferences, decisions and tentative ideas retained during your conversations. Follow a memory to its original message, edit it or withdraw it. Returning to a project restores the scene and conversation. The Writer and individual characters receive only their own permitted context.
+
+### Live conversation in local development
+
+The Main Agent composer offers effort levels for the selected connection and model. Processing, upstream thinking signals, tool activity and incremental replies appear as the turn progresses. Refresh a disconnected turn to read its saved outcome. These local changes are queued for 0.4.2. The published desktop release is 0.4.1.
 
 ### From idea to reviewed draft
 

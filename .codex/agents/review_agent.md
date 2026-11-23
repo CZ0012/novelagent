@@ -364,3 +364,7 @@ Check that tentative notebook entries remain tentative, edits and withdrawals ov
 ## SG-039 structured Responses
 
 Distinguish HTTP stream admission from terminal success and verify the actual Main Agent tool loop, bounded diagnostics and role isolation.
+
+## SG-040 live turns
+
+Review safe progress projection from finish.args.message, surrogate decoding, resets, slow and lost observers, and stale profile/model pins. A preview never becomes canon or stored message evidence before canonical acceptance.

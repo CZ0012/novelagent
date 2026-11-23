@@ -66,10 +66,11 @@ class ChatGPTPlanProvider:
     base_url = "https://api.openai.com/v1"
 
     def __init__(self, *, model: str, account_id=None, timeout_seconds=60.0,
-                 json_mode=True, login_service=None, opener=None):
+                 json_mode=True, login_service=None, opener=None, reasoning_effort=None):
         self.model = model
         self.account_id = account_id
         self.timeout_seconds = timeout_seconds
+        self.reasoning_effort = reasoning_effort
         self.json_mode = json_mode
         self._login_service = login_service
         self._opener = opener or request.build_opener(_NoRedirect()).open
@@ -124,7 +125,12 @@ class ChatGPTPlanProvider:
                 if not all(isinstance(v, str) and 0 < len(v) <= 200 and token not in v
                            and not any(ord(c) < 32 for c in v) for v in (slug, name)):
                     raise ValueError()
-                result.append({"id": slug, "display_name": name})
+                from storygraph.core.reasoning_capabilities import catalog_efforts
+                entry = {"id": slug, "display_name": name}
+                efforts = catalog_efforts(item)
+                if "supported_reasoning_levels" in item or "supported_reasoning_efforts" in item:
+                    entry["reasoning_efforts"] = efforts
+                result.append(entry)
             return result
         except ProviderError:
             raise
@@ -134,6 +140,9 @@ class ChatGPTPlanProvider:
             raise ChatGPTPlanError("invalid_response", outcome_known=True) from None
 
     def generate(self, request_payload: LLMRequest) -> LLMResponse:
+        return self.generate_stream(request_payload)
+
+    def generate_stream(self, request_payload: LLMRequest, on_text_delta=None, on_activity=None) -> LLMResponse:
         _reject_extra(request_payload)
         if not (request_payload.model or self.model):
             raise ValueError("model is required")
@@ -148,6 +157,10 @@ class ChatGPTPlanProvider:
         }
         if self.json_mode and request_payload.response_format == "json_object":
             _enable_responses_json_object(payload)
+        if self.reasoning_effort is not None:
+            from storygraph.core.agent_config import validate_thinking_mode
+            validate_thinking_mode(self.base_url, self.protocol, "provider_default", self.reasoning_effort, model=request_payload.model or self.model)
+            payload["reasoning"] = {"effort": self.reasoning_effort}
         token = self._token()
         req = request.Request(self.base_url + "/responses", data=json.dumps(payload).encode(),
             headers={"Authorization": "Bearer " + token, "Content-Type": "application/json",
@@ -195,6 +208,19 @@ class ChatGPTPlanProvider:
                         if not isinstance(delta, str):
                             raise ValueError()
                         deltas.append(delta)
+                        if delta and on_text_delta:
+                            on_text_delta(delta)
+                    if isinstance(kind, str) and kind.startswith("response.reasoning") and on_activity:
+                        on_activity("thinking")
+                    if kind == "response.output_item.added":
+                        item = event.get("item", {})
+                        if not isinstance(item, dict):
+                            raise ValueError()
+                        if item.get("type") == "reasoning":
+                            if on_activity:
+                                on_activity("thinking")
+                        elif item.get("type") != "message":
+                            raise ChatGPTPlanError("unsupported_output", outcome_known=True)
                     if kind == "response.completed":
                         completed = event.get("response")
                         break

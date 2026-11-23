@@ -1,6 +1,7 @@
 """Bounded completion space for an explicitly planned scene, not a retry policy."""
 
 from storygraph.models.context import ContextPack
+from storygraph.core.reasoning_capabilities import EFFORTS
 
 
 def completion_budget(provider, base: int, *, thinking_allowance: int | None = None) -> int:
@@ -15,11 +16,13 @@ def completion_budget(provider, base: int, *, thinking_allowance: int | None = N
         raise ValueError("Explicit thinking allowance must be an integer between 1 and 65536")
     mode = getattr(provider, "thinking_mode", "provider_default")
     effort = getattr(provider, "reasoning_effort", None)
-    if effort not in {None, "low", "high", "max"} or mode not in {"provider_default", "enabled", "disabled"}:
+    if (effort is not None and effort not in EFFORTS) or mode not in {"provider_default", "enabled", "disabled"}:
         raise ValueError("Unsupported explicit completion mode")
     if mode == "disabled" and effort is not None:
         raise ValueError("Disabled thinking conflicts with explicit effort")
-    if effort is None and mode != "enabled":
+    if mode == "enabled" and effort == "none":
+        raise ValueError("Enabled thinking conflicts with zero reasoning effort")
+    if effort == "none" or (effort is None and mode != "enabled"):
         return base
     # Provider low effort can still consume substantial reasoning on a large
     # structured prompt. Keep its mode low, with explicit visible headroom.

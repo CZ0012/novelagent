@@ -368,3 +368,7 @@ Use one manuscript view and one chat composer. Restore location by connection an
 ## SG-039 structured Responses
 
 Display saved finite provider error categories when reopening a failed authoring turn. Keep plan usage actions scoped to relevant plan errors and historical generic failures generic.
+
+## SG-040 live turns
+
+Keep real public reply chunks visible while composing and after navigation. Replace transient progress with the canonical terminal envelope, recover interrupted turns via a safe read and scope remembered effort to the connection and model.

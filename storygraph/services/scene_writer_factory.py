@@ -17,7 +17,8 @@ def create_llm_provider(settings: StoryGraphSettings) -> OpenAICompatibleProvide
         provider = ChatGPTPlanProvider(model=settings.llm_model,
             account_id=getattr(settings, "llm_chatgpt_account_id", None),
             timeout_seconds=settings.llm_timeout_seconds, json_mode=settings.llm_json_mode,
-            login_service=getattr(settings, "chatgpt_login", None))
+            login_service=getattr(settings, "chatgpt_login", None),
+            reasoning_effort=getattr(settings, "llm_reasoning_effort", None))
         provider.model_execution = getattr(settings, "model_execution", None)
         return provider
     provider_class = {"chat_completions": OpenAICompatibleProvider,

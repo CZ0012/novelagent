@@ -380,3 +380,7 @@ The optional title request uses only the first-message excerpt on a known same-c
 ## SG-039 structured Responses
 
 JSON-object mode in the Responses adapters requires a JSON marker in the input array. Supply a fixed developer format instruction if needed; never promote author text or tool output into developer content.
+
+## SG-040 live turns
+
+Supply protocol-specific incremental text callbacks and finite activity signals. Preserve disabled reasoning, plain text and provider defaults. Do not publish internal command JSON, reasoning content or private tool arguments.

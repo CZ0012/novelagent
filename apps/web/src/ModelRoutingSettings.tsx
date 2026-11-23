@@ -7,7 +7,7 @@ import { MODEL_TASKS, removeConnection, resolvedTask, supportsExplicitThinking, 
 
 export function modelExecutionLabel(execution: ModelExecution | null | undefined): string {
   if (!execution) return uiText.modelRouting.missingAssignment;
-  return `${uiText.modelRouting.roles[execution.task]} 路 ${execution.profile_name || uiText.modelRouting.inherited} 路 ${execution.model || uiText.common.notConfigured} 路 ${uiText.modelRouting.protocols[execution.protocol] ?? execution.protocol}${execution.thinking_mode ? ` 路 ${uiText.modelRouting.thinkingModes[execution.thinking_mode]}` : ""}${execution.reasoning_effort ? ` 路 ${uiText.modelRouting.effort}: ${uiText.modelRouting.effortLabels[execution.reasoning_effort]}` : ""}`;
+  return `${uiText.modelRouting.roles[execution.task]} 路 ${execution.profile_name || uiText.modelRouting.inherited} 路 ${execution.model || uiText.common.notConfigured} 路 ${uiText.modelRouting.protocols[execution.protocol] ?? execution.protocol}${execution.thinking_mode ? ` 路 ${uiText.modelRouting.thinkingModes[execution.thinking_mode]}` : ""}${execution.reasoning_effort ? ` 路 ${uiText.modelRouting.effort}: ${uiText.mainAgentLive.levels[execution.reasoning_effort]}` : ""}`;
 }
 
 function ConnectionFields({ apiBase, profile, saved, busy, onChange, defaultConnection = false }: {

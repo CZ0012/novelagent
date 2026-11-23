@@ -359,3 +359,7 @@ Maintain the targeted connection-save and independent title-preferences interfac
 ## SG-039 structured Responses
 
 Preserve the finite json_mode_input_required category and the independent Responses input requirement in agent_runtime_v1; error handling does not authorize a retry or a billing fallback.
+
+## SG-040 live turns
+
+Keep the normal turn endpoint compatible. The optional NDJSON endpoint shares its budgets and authoritative result. Use only documented finite event types and same-route supported effort options.

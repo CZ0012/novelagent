@@ -1,3 +1,4 @@
+import { streamAuthoringTurn, type TurnEvent } from "./authoringStream";
 import { apiPost } from "./api";
 import { postAuthoringSession } from "./authoring";
 
@@ -6,6 +7,8 @@ type StartProjectOptions = {
   idea: string;
   language: "zh-CN" | "en-US";
   modelReady: boolean;
+  effortRequest?: Record<string, unknown>;
+  onEvent?: (event: TurnEvent) => void;
   onProjectCreated: (projectId: string) => Promise<void>;
 };
 
@@ -21,9 +24,10 @@ export async function startMainAgentProject(options: StartProjectOptions) {
       title, idea, auto_title: modelReady, source_document_ids: [], outline_proposal_ids: [], draft_ids: [],
     });
     if (modelReady) {
-      await postAuthoringSession(apiBase, projectId, session.id, "/turn", {
+      await streamAuthoringTurn(apiBase, projectId, session.id, {
         expected_version: session.version, message: idea, max_steps: 6,
-      });
+        ...options.effortRequest,
+      }, options.onEvent ?? (() => {}));
     }
   } finally {
     // Preserve the local project and its saved idea even if the model result is uncertain.

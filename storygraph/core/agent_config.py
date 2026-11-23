@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from storygraph.core.config import StoryGraphSettings
+from storygraph.core.reasoning_capabilities import EFFORTS, anthropic_efforts, official_endpoint, openai_efforts
 
 
 class AgentPermissionLevel(StrEnum):
@@ -84,31 +85,35 @@ BUILTIN_AGENT_PRESETS = (
 AuthMode = Literal["api_key", "chatgpt_plan"]
 ProviderProtocol = Literal["chat_completions", "responses", "anthropic_messages"]
 ThinkingMode = Literal["provider_default", "enabled", "disabled"]
-ReasoningEffort = Literal["low", "high", "max"]
+SavedReasoningEffort = Literal["low", "high", "max"]
+ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
 AgentTask = Literal["planning", "writing", "revision", "discussion", "extraction", "continuity"]
 AGENT_TASKS = ("planning", "writing", "revision", "discussion", "extraction", "continuity")
 
 
-def validate_thinking_mode(base_url: str, protocol: str, mode: str, reasoning_effort: str | None = None) -> None:
+def validate_thinking_mode(base_url: str, protocol: str, mode: str, reasoning_effort: str | None = None, *, model: str = "") -> None:
     """Explicit vendor options are opt-in and never sent to compatible gateways."""
     if mode not in {"provider_default", "enabled", "disabled"}:
         raise ValueError("Unsupported thinking mode")
-    if reasoning_effort not in {None, "low", "high", "max"}:
+    if reasoning_effort is not None and reasoning_effort not in EFFORTS:
         raise ValueError("Unsupported reasoning effort")
     if reasoning_effort is not None and mode == "disabled":
         raise ValueError("Explicit reasoning effort cannot be combined with disabled thinking")
     if mode == "provider_default" and reasoning_effort is None:
         return
-    try:
-        parsed = urlsplit(base_url)
-        supported = (
-            protocol == "chat_completions" and parsed.scheme == "https"
-            and parsed.hostname == "api.deepseek.com" and parsed.port in (None, 443)
-            and not parsed.username and not parsed.password and not parsed.query and not parsed.fragment
-        )
-    except ValueError:
-        supported = False
-    if not supported:
+    if (mode == "provider_default" and model and protocol == "responses"
+            and official_endpoint(base_url, "api.openai.com")):
+        return
+    if mode == "provider_default" and model:
+        if (protocol == "chat_completions" and official_endpoint(base_url, "api.openai.com")
+                and reasoning_effort in openai_efforts(model)):
+            return
+        if (protocol == "anthropic_messages" and official_endpoint(base_url, "api.anthropic.com")
+                and reasoning_effort in anthropic_efforts(model)):
+            return
+    if reasoning_effort not in {None, "low", "high", "max"}:
+        raise ValueError("Unsupported reasoning effort for this connection")
+    if protocol != "chat_completions" or not official_endpoint(base_url, "api.deepseek.com"):
         raise ValueError("Explicit thinking mode requires official DeepSeek HTTPS Chat Completions")
 
 
@@ -136,7 +141,7 @@ class ConnectionProfile(BaseModel):
     model: str = Field(default="", max_length=200)
     json_mode: bool = True
     thinking_mode: ThinkingMode = "provider_default"
-    reasoning_effort: ReasoningEffort | None = None
+    reasoning_effort: SavedReasoningEffort | None = None
     api_key: str = Field(default="", max_length=4096, repr=False)
 
     _valid_address = field_validator("base_url")(_validate_provider_address)
@@ -209,7 +214,7 @@ class AgentRuntimeConfig(BaseModel):
     llm_json_mode: bool = True
     llm_protocol: ProviderProtocol = "chat_completions"
     llm_thinking_mode: ThinkingMode = "provider_default"
-    llm_reasoning_effort: ReasoningEffort | None = None
+    llm_reasoning_effort: SavedReasoningEffort | None = None
     permission_level: AgentPermissionLevel = AgentPermissionLevel.FULL
     selected_preset_id: str = DEFAULT_AGENT_PRESET_ID
     custom_presets: list[AgentPreset] = Field(default_factory=list, max_length=100)
@@ -249,7 +254,7 @@ class AgentRuntimeConfigUpdate(BaseModel):
     llm_json_mode: bool = True
     llm_protocol: ProviderProtocol = "chat_completions"
     llm_thinking_mode: ThinkingMode = "provider_default"
-    llm_reasoning_effort: ReasoningEffort | None = None
+    llm_reasoning_effort: SavedReasoningEffort | None = None
     permission_level: AgentPermissionLevel = AgentPermissionLevel.FULL
     selected_preset_id: str = Field(default=DEFAULT_AGENT_PRESET_ID, min_length=1, max_length=100)
 
@@ -264,7 +269,7 @@ class AgentRuntimeConfigResponse(BaseModel):
     llm_json_mode: bool
     llm_protocol: ProviderProtocol
     llm_thinking_mode: ThinkingMode = "provider_default"
-    llm_reasoning_effort: ReasoningEffort | None = None
+    llm_reasoning_effort: SavedReasoningEffort | None = None
     connection_profiles: list[dict]
     task_assignments: TaskAssignments
     resolved_tasks: dict[str, ModelExecution]

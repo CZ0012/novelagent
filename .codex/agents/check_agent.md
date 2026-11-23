@@ -372,3 +372,7 @@ Use synthetic backend/project/account scopes for startup, title-model discovery,
 ## SG-039 structured Responses
 
 Exercise JSON-mode admission before output parsing, including Main tool history and a plain-text control; verify a failed stream stays single-dispatch and diagnostics exclude provider text.
+
+## SG-040 live turns
+
+Use gated synthetic providers and isolated UI tests to observe text and tool activity before completion. Verify disconnect persistence, unsupported effort preflight, no re-dispatch, and child/Writer isolation.

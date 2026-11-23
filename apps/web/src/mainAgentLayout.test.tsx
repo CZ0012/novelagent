@@ -31,7 +31,7 @@ it("renders a single accessible persistent dock and local project onboarding in 
     expect(html).toContain('aria-valuenow="48"');
     expect(html).toContain('aria-orientation="horizontal"');
     expect(html).toContain('tabindex="0"');
-    const welcome = renderToStaticMarkup(<MainAgentWelcome busy={false} canCreate modelReady={false} onCreate={async () => {}} onOpenSettings={() => {}} />);
+    const welcome = renderToStaticMarkup(<MainAgentWelcome apiBase="http://local" busy={false} canCreate modelReady={false} onCreate={async () => {}} onOpenSettings={() => {}} />);
     expect(welcome).toContain(locale === "zh-CN" ? "打开模型设置" : "Open model settings");
     expect(welcome).toContain(locale === "zh-CN" ? "创建本地项目与会话" : "Create local project and session");
   }

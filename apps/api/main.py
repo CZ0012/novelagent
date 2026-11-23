@@ -28,6 +28,7 @@ from storygraph.services.author_connections import (
     save_connection, runtime_scope, plan_scope,
 )
 from storygraph.services.scene_writer_factory import provider_ready
+from storygraph.services.discussion_effort import discussion_efforts
 from storygraph.services.llm_provider import ProviderError
 
 from storygraph.core.agent_config import (
@@ -902,6 +903,14 @@ def create_app(settings: StoryGraphSettings | None = None) -> FastAPI:
         return _agent_settings_payload(agent_config, settings)
 
     title_catalog = TitleModelCatalog(proposal_store)
+    settings.discussion_model_catalog = title_catalog
+
+    @app.get("/settings/agent/discussion-effort")
+    def discussion_effort_options():
+        runtime = settings_for_task(settings, "discussion")
+        return {"profile_id": runtime.model_execution["profile_id"], "model": runtime.llm_model,
+                "options": discussion_efforts(runtime),
+                "configured": "none" if runtime.llm_thinking_mode == "disabled" else runtime.llm_reasoning_effort}
     register_chatgpt_routes(app, settings, require_permission, allowed_origins,
                             record_models=lambda account, rows: title_catalog.record(plan_scope(account), rows))
 

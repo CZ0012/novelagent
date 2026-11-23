@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field
 
 from storygraph.core.agent_config import ConnectionProfile, ConnectionProfileUpdate, settings_for_task
+from storygraph.core.reasoning_capabilities import EFFORTS
 from storygraph.services.llm_provider import LLMMessage, LLMRequest
 from storygraph.services.scene_writer_factory import provider_ready
 
@@ -78,15 +79,30 @@ class TitleModelCatalog:
         with store._lock, store._connection:
             store._connection.execute("""CREATE TABLE IF NOT EXISTS title_model_catalog
                 (scope TEXT PRIMARY KEY, models TEXT NOT NULL, seen_at REAL NOT NULL)""")
+            store._connection.execute("""CREATE TABLE IF NOT EXISTS discussion_effort_catalog
+                (scope TEXT PRIMARY KEY, levels TEXT NOT NULL)""")
 
     def record(self, scope, rows):
         models = list(dict.fromkeys(row["id"] for row in rows if isinstance(row.get("id"), str)))
+        capabilities = {row["id"]: [e for e in EFFORTS if e in row["reasoning_efforts"]]
+                        for row in rows[:1000] if isinstance(row.get("id"), str)
+                        and isinstance(row.get("reasoning_efforts"), list)}
         db = self.store._connection
         with self.store._lock, db:
             db.execute("INSERT OR REPLACE INTO title_model_catalog VALUES (?, ?, ?)",
                        (scope, json.dumps(models[:1000]), time.time()))
             db.execute("""DELETE FROM title_model_catalog WHERE scope NOT IN
                 (SELECT scope FROM title_model_catalog ORDER BY seen_at DESC LIMIT 40)""")
+            db.execute("INSERT OR REPLACE INTO discussion_effort_catalog VALUES (?, ?)",
+                       (scope, json.dumps(capabilities)))
+            db.execute("DELETE FROM discussion_effort_catalog WHERE scope NOT IN (SELECT scope FROM title_model_catalog)")
+
+    def efforts(self, scope, model):
+        with self.store._lock:
+            row = self.store._connection.execute("""SELECT e.levels FROM discussion_effort_catalog e
+                JOIN title_model_catalog t USING(scope) WHERE scope=? AND t.seen_at>=?""",
+                (scope, time.time() - 7 * 86400)).fetchone()
+        return json.loads(row[0]).get(model) if row else None
 
     def models(self, scope):
         with self.store._lock:

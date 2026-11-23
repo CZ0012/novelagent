@@ -127,7 +127,7 @@ def _message(role, content, tool_name=None, model_execution=None):
 class AuthoringService:
     def __init__(self, *, store, provider=None, model="", source_resolver=None,
                  character_resolver=None, canon_resolver=None, draft_resolver=None,
-                 impact_resolver=None, project_language_resolver=None, canon_query_resolver=None, model_execution=None, project_resolver=None, reviews_resolver=None, navigation_validator=None, passage_resolver=None, writer_resolver=None):
+                 impact_resolver=None, project_language_resolver=None, canon_query_resolver=None, model_execution=None, project_resolver=None, reviews_resolver=None, navigation_validator=None, passage_resolver=None, writer_resolver=None, stream_emit=None, child_provider=None, child_model=None, child_model_execution=None):
         self.store, self.provider, self.model = store, provider, model
         from storygraph.stores.author_context import AuthorContextStore
         self.author_context = AuthorContextStore(store)
@@ -140,14 +140,53 @@ class AuthoringService:
         self.navigation_validator = navigation_validator
         self.passage_resolver = passage_resolver
         self.writer_resolver = writer_resolver
+        self.stream_emit = stream_emit
         self.model_execution = ModelExecution.model_validate(model_execution).model_copy(deep=True) if model_execution is not None else None
+        self.child_provider = child_provider
+        self.child_model = child_model
+        self.child_model_execution = ModelExecution.model_validate(child_model_execution).model_copy(deep=True) if child_model_execution is not None else self.model_execution
 
-    def _generate(self, request):
+    def _generate(self, request, *, provider=None):
         try:
-            return self.provider.generate(request)
+            return (provider or self.child_provider or self.provider).generate(request)
         except ProviderError:
             raise
         except Exception:
+            raise ProviderError("request_failed", outcome_known=False) from None
+
+    def _generate_main(self, request):
+        """Streaming is only a projection of the same single budgeted Main call."""
+        if self.stream_emit is None:
+            return self._generate(request, provider=self.provider)
+        from storygraph.services.authoring_stream import FinishTextProjection
+        projection = FinishTextProjection(self.stream_emit)
+        self.stream_emit({"type": "status", "status": "working"})
+        thinking_emitted = False
+        def activity(value):
+            nonlocal thinking_emitted
+            if value == "thinking" and not thinking_emitted:
+                thinking_emitted = True
+                self.stream_emit({"type": "status", "status": "thinking"})
+        try:
+            generate = getattr(self.provider, "generate_stream", None)
+            if callable(generate):
+                response = generate(request, on_text_delta=projection.feed,
+                    on_activity=activity)
+            else:
+                response = self._generate(request, provider=self.provider)
+            # The validated provider terminal remains the authoritative full text.
+            if projection.raw != response.content:
+                projection.reset()
+                projection = FinishTextProjection(self.stream_emit)
+                projection.feed(response.content, final=True)
+            else:
+                projection.feed("", final=True)
+            return response
+        except ProviderError:
+            projection.reset()
+            raise
+        except Exception:
+            projection.reset()
             raise ProviderError("request_failed", outcome_known=False) from None
 
     def get(self, project_id, session_id, *, message_limit=40, closed_proposal_limit=20):
@@ -289,7 +328,7 @@ class AuthoringService:
         trace = canonical_json({"tool": "format_diagnostic", "args": {}, "result": {
             "accepted": False, "origin": origin, "call_number": session.turn_calls_started,
             "diagnostic": details, "message": note}})
-        session.messages.append(_message("tool", trace, "format_diagnostic", model_execution=self.model_execution))
+        session.messages.append(_message("tool", trace, "format_diagnostic", model_execution=self.child_model_execution if origin == "simulate_character" else self.model_execution))
         self._save_result(session, canon_sha256)
 
     def character_view(self, session, character_id, card_id=None):
@@ -697,7 +736,7 @@ class AuthoringService:
             session = self._save(session)
             origin = "main"
             try:
-                response = self._generate(LLMRequest(messages=messages, model=self.model, max_tokens=completion_budget(self.provider, 6000)))
+                response = self._generate_main(LLMRequest(messages=messages, model=self.model, max_tokens=completion_budget(self.provider, 6000)))
                 validate_turn()
                 if len(response.content) > 120000:
                     raise ValueError("oversized")
@@ -705,10 +744,16 @@ class AuthoringService:
                 if (reconcile_pin is not None and action.tool in {"propose_workspace", "revise_proposal", "propose_draft_evidence"}
                     and reconcile_pin.draft_id not in read_draft_ids):
                     raise ContractError("authoring_reconciliation_read_required")
+                if self.stream_emit and action.tool != "finish":
+                    self.stream_emit({"type": "tool_activity", "tool": action.tool, "status": "started"})
                 result = mcp.execute(action)
+                if self.stream_emit and action.tool != "finish":
+                    self.stream_emit({"type": "tool_activity", "tool": action.tool, "status": "completed"})
                 if action.tool == "read_source" and action.args["kind"] == "draft":
                     read_draft_ids.add(action.args["id"])
             except (ValueError, TypeError, KeyError, ValidationError, ContractError, ProviderError) as exc:
+                if self.stream_emit:
+                    self.stream_emit({"type": "text_reset"})
                 if isinstance(exc, ContractError) and not isinstance(exc, ModelOutputError) and str(exc) not in {
                     "authoring_patch_dangling_reference", "authoring_empty_patch"}:
                     raise
@@ -757,7 +802,7 @@ class AuthoringService:
             trace = canonical_json({"tool": action.tool, "args": trace_args, "result": result})
             if len(trace) > 30000:
                 raise ContractError("authoring_tool_result_budget")
-            session.messages.append(_message("tool", trace, action.tool, model_execution=self.model_execution))
+            session.messages.append(_message("tool", trace, action.tool, model_execution=self.child_model_execution if action.tool == "simulate_character" else self.model_execution))
             session = self._save_result(session, canon_sha256)
             messages += [LLMMessage("assistant", response.content), LLMMessage("user", "Tool result: " + canonical_json(result))]
         # Bounded completion persists visible traces and pending proposals without another paid call.
@@ -796,7 +841,7 @@ class AuthoringService:
         # A fresh request deliberately excludes main-agent history, global design, other views,
         # and free-form main-authored questions (which could smuggle private author information).
         self._validate_turn_context(session, canon_sha256)
-        response = self._generate(LLMRequest(model=self.model, max_tokens=completion_budget(self.provider, 2000), messages=[
+        response = self._generate(LLMRequest(model=self.child_model or self.model, max_tokens=completion_budget(self.child_provider or self.provider, 2000), messages=[
             LLMMessage("system", system), LLMMessage("user", canonical_json({"view": view, "task": questions[kind]}))]))
         self._validate_turn_context(session, canon_sha256)
         try:

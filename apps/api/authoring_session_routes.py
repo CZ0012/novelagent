@@ -2,10 +2,15 @@
 from __future__ import annotations
 
 import json
+import asyncio
+import queue
+import threading
 from contextlib import nullcontext
+from copy import copy
 from typing import Literal
 
 from fastapi import HTTPException, BackgroundTasks
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from storygraph.core.agent_config import AgentPermissionLevel, settings_for_task
@@ -59,6 +64,9 @@ class AuthoringTurnRequest(AuthoringVersionRequest):
     navigation_context: AuthoringNavigationContext | None = None
     collaboration_mode: Literal["collaborate", "discuss", "review"] = "collaborate"
     selected_passage: AuthoringSelectedPassage | None = None
+    reasoning_effort: str | None = Field(default=None, max_length=100)
+    expected_profile_id: str | None = Field(default=None, max_length=200)
+    expected_model: str | None = Field(default=None, max_length=500)
 
 
 class AuthoringDraftPinsRequest(AuthoringVersionRequest):
@@ -128,6 +136,7 @@ def register_authoring_session_routes(app, *, graph, settings, proposals, drafts
                                      visibility, context_builder, require_permission,
                                      require_llm, provider_factory, persist_snapshot, prepare_title_generator=None):
     store = SQLiteAuthoringStore(proposals)
+    stream_slots = threading.BoundedSemaphore(8)
     app.state.authoring_store = store
     from storygraph.stores.author_context import AuthorContextStore
     author_context = AuthorContextStore(store)
@@ -327,10 +336,23 @@ def register_authoring_session_routes(app, *, graph, settings, proposals, drafts
         query.scene_node(project_id=project_id, scene_id=scene_id)
         return resolve_selected_passage(pin, project_id, scene_id, draft)
 
-    def service(paid=False, session_id=None):
+    def service(paid=False, session_id=None, *, stream_emit=None, reasoning_effort=None,
+                expected_profile_id=None, expected_model=None):
         provider, model, execution = None, "", None
+        child_provider, child_model, child_execution = None, None, None
         if paid:
             runtime = settings_for_task(settings, "discussion")
+            if ((expected_profile_id is not None and runtime.model_execution["profile_id"] != expected_profile_id)
+                or (expected_model is not None and runtime.llm_model != expected_model)):
+                raise ContractError("authoring_model_selection_changed")
+            if reasoning_effort is not None:
+                from storygraph.services.discussion_effort import apply_discussion_effort
+                child_runtime = runtime
+                runtime = copy(runtime)
+                apply_discussion_effort(runtime, reasoning_effort)
+                require_llm(child_runtime)
+                child_provider = provider_factory(child_runtime)
+                child_model, child_execution = child_runtime.llm_model, child_runtime.model_execution
             require_llm(runtime)
             provider, model = provider_factory(runtime), runtime.llm_model
             execution = runtime.model_execution
@@ -338,7 +360,8 @@ def register_authoring_session_routes(app, *, graph, settings, proposals, drafts
             if paid:
                 require_permission(AgentPermissionLevel.READ_GENERATE)
             return scope(project_id)
-        return AuthoringService(store=store, provider=provider, model=model,
+        return AuthoringService(store=store, provider=provider, model=model, stream_emit=stream_emit,
+            child_provider=child_provider, child_model=child_model, child_model_execution=child_execution,
             source_resolver=source_text, draft_resolver=draft_for, canon_resolver=canon_for,
             character_resolver=lambda pid, cid, sid: character_for(pid, cid, sid, session_id),
             impact_resolver=impacts, project_language_resolver=language_scope,
@@ -572,9 +595,87 @@ def register_authoring_session_routes(app, *, graph, settings, proposals, drafts
     def turn(project_id: str, session_id: str, request: AuthoringTurnRequest):
         def operation():
             writable_session(project_id, session_id)
-            return envelope(service(True, session_id).turn(project_id=project_id,
-                session_id=session_id, **request.model_dump()))
+            return envelope(service(True, session_id, reasoning_effort=request.reasoning_effort,
+                expected_profile_id=request.expected_profile_id, expected_model=request.expected_model).turn(project_id=project_id,
+                session_id=session_id, **request.model_dump(exclude={"reasoning_effort", "expected_profile_id", "expected_model"})))
         return execute(project_id, AgentPermissionLevel.READ_GENERATE, operation)
+
+    @app.post(base + "/{session_id}/turn/stream")
+    def stream_turn(project_id: str, session_id: str, request: AuthoringTurnRequest):
+        # Preflight before opening the stream; turn() still owns the exact CAS,
+        # reservation, budget, language, canon and journal checks.
+        svc = execute(project_id, AgentPermissionLevel.READ_GENERATE,
+            lambda: (writable_session(project_id, session_id), service(True, session_id,
+                reasoning_effort=request.reasoning_effort, expected_profile_id=request.expected_profile_id,
+                expected_model=request.expected_model))[1])
+        if not stream_slots.acquire(blocking=False):
+            raise HTTPException(429, detail={"category": "authoring_stream_capacity"})
+        from storygraph.services.authoring_stream import PublicEventBuffer
+        events = PublicEventBuffer(max_events=64, max_text=120000)
+        disconnected = threading.Event()
+        terminal = []
+        finished = threading.Event()
+        muted = False
+
+        def emit(event):
+            nonlocal muted
+            if disconnected.is_set() or muted:
+                return
+            try:
+                events.put_nowait(event)
+            except queue.Full:
+                # A slow client must never hold a paid call or accumulate an
+                # unbounded delta backlog. Canonical terminal replaces previews.
+                while True:
+                    try:
+                        events.get_nowait()
+                    except queue.Empty:
+                        break
+                events.put_nowait({"type": "text_reset"})
+                muted = True
+
+        svc.stream_emit = emit
+
+        def run():
+            try:
+                result = execute(project_id, AgentPermissionLevel.READ_GENERATE,
+                    lambda: envelope(svc.turn(project_id=project_id,
+                        session_id=session_id, **request.model_dump(exclude={"reasoning_effort", "expected_profile_id", "expected_model"}))))
+                terminal.append({"type": "result", "result": result})
+            except HTTPException as exc:
+                detail = exc.detail if isinstance(exc.detail, dict) else {}
+                terminal.append({"type": "error", "category": detail.get("category", "authoring_turn_failed"),
+                    "detail": detail.get("message", "本回合已停止；请刷新查看已保存状态。")})
+            except Exception:
+                terminal.append({"type": "error", "category": "authoring_turn_failed",
+                    "detail": "本回合已停止；请刷新查看已保存状态。"})
+            finally:
+                finished.set()
+                stream_slots.release()
+
+        try:
+            # Start under the request's acquired slot, so cancellation before
+            # iterator entry cannot leak capacity. The worker owns its cleanup.
+            threading.Thread(target=run, daemon=True, name="authoring-turn-stream").start()
+        except Exception:
+            stream_slots.release()
+            raise HTTPException(503, detail={"category": "authoring_stream_unavailable"}) from None
+
+        async def body():
+            try:
+                while not finished.is_set() or not events.empty():
+                    try:
+                        event = events.get_nowait()
+                    except queue.Empty:
+                        await asyncio.sleep(0.03)
+                        continue
+                    yield json.dumps(event, ensure_ascii=False) + "\n"
+                yield json.dumps(terminal[0], ensure_ascii=False) + "\n"
+            finally:
+                disconnected.set()
+
+        return StreamingResponse(body(), media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
     @app.post(base + "/{session_id}/recover")
     def recover(project_id: str, session_id: str, request: AuthoringVersionRequest):

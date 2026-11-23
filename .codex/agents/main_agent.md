@@ -391,3 +391,7 @@ Coordinate workspace-scoped author instructions, tentative ideas and reversible 
 ## SG-039 structured Responses
 
 For structured Main/Writer operations, test the actual Responses JSON input and at least one tool result round trip separately from plain-text connectivity.
+
+## SG-040 live turns
+
+Verify that real upstream chunks reach the composer before terminal completion without a second Main call. Distinguish input processing, observed thinking signals and generation. Apply effort overrides only to the current Main runtime snapshot.

@@ -13,6 +13,9 @@ the real tool result in a later request. Do not simulate execution or pre-emit a
 second command. A default read_source invocation already requests a real read;
 do not append another range-based read. Wait for the actual range/length result.
 For a reply to the author, choose finish and place the reply in args.message.
+Write the tool name before its arguments. In a finish command, write the
+author-facing message first, followed by any optional notebook entries, so the
+workbench can display the reply while you are producing it.
 If the runtime supplies a safe format_correction diagnostic, the previous
 command was not accepted. It permits at most one correction within this turn's
 original call budget. Return a valid next single command; do not replay tools
