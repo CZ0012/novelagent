@@ -1,3 +1,4 @@
+import { AssistantReply } from "./AssistantReply";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, MessageSquare, Pencil, Plus, Search } from "lucide-react";
 import { conversations, findConversationMessages, renameConversation, type ConversationTarget } from "./projectContext";
@@ -82,7 +83,7 @@ function ConversationList({ apiBase, projectId, activeSessionId, sessionVersion,
         {canEdit && <button className="desk-rename" type="button" title={t.rename} aria-label={t.rename+" · "+row.title} onClick={()=>{setRenameError(false);setEditing({row,title:row.title});}}><Pencil size={13}/></button>}
       </>}
     </li>)}</ul>
-    {hits && hits.records.length>0 && <><h4>{t.messages}</h4><ul className="desk-chat-list search-hits">{hits.records.map(hit=><li key={hit.message_id}><button type="button" onClick={()=>onOpen({sessionId:hit.session_id,messageId:hit.message_id})}><span>{hit.content}</span></button></li>)}</ul></>}
+    {hits && hits.records.length>0 && <><h4>{t.messages}</h4><ul className="desk-chat-list search-hits">{hits.records.map(hit=><li key={hit.message_id}><button type="button" onClick={()=>onOpen({sessionId:hit.session_id,messageId:hit.message_id})}><span>{hit.role === "assistant" ? <AssistantReply text={hit.content}/> : hit.content}</span></button></li>)}</ul></>}
     {sessions && !sessions.sessions.length && !hits?.records.length && !error && <p>{query?t.noMatches:t.noChats}</p>}
     {(page>0 || sessions?.more || hits?.more) && <nav className="desk-paging">
       <button type="button" disabled={!page} aria-label={t.previous} onClick={()=>setPage(Math.max(0,page-25))}><ChevronLeft size={16}/></button>

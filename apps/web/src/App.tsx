@@ -1,3 +1,4 @@
+import { AssistantReply } from "./AssistantReply";
 import { invoke } from "@tauri-apps/api/core";
 import {
   check as checkTauriUpdate,
@@ -4580,7 +4581,7 @@ function AgentDiscussionPanel({
               label={uiText.agentDiscussion.replacementMetric}
               value={result.proposal.artifact_type === "scene_draft" ? uiText.agentDiscussion.fullSceneDraft : uiText.agentDiscussion.discussionOnly}
             />
-            <p>{result.reply}</p>
+            <p><AssistantReply text={result.reply}/></p>
             {result.truncated_sources.length > 0 && (
               <ListBlock title={uiText.agentDiscussion.truncatedSources} items={result.truncated_sources} tone="warning" />
             )}

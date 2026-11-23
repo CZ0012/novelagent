@@ -1,3 +1,4 @@
+import { AssistantReply } from "./AssistantReply";
 import { useEffect, useState } from "react";
 import { apiGet } from "./api";
 import { uiText } from "./localization";
@@ -101,6 +102,6 @@ export function LiveTurnView({ value }: { value: LiveTurn | null }) {
     value.phase === "thinking" ? t.thinking : value.phase === "writing" ? t.writing : t.working;
   return <article className="main-agent-live" aria-busy="true">
     <div className="main-agent-live-status" role="status"><span className="main-agent-live-dot"/>{status}</div>
-    {value.text && <div className="main-agent-live-text"><strong>{uiText.authoring.assistant}</strong><p>{value.text}</p></div>}
+    {value.text && <div className="main-agent-live-text"><strong>{uiText.authoring.assistant}</strong><p><AssistantReply text={value.text} streaming/></p></div>}
   </article>;
 }
