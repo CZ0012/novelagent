@@ -582,3 +582,4 @@ SG-040 local follow-up | Assistant reply emphasis | The live and saved assistant
 
 SG-041 | 0.4.2 work folder and Main inventory | Main integrates the previous live-turn and emphasis work with scoped project discovery, local file review and change detection. Front, native and runtime owners verify with synthetic fixtures. Release only after package and privacy checks.
 SG-041 adds durable standalone chats with the shared Main stream and per-book new chats. Explicit full-history association moves ownership, indexes and title in one versioned transaction. Synthetic UI verifies continued conversation after linking and clean restoration of independent mode.
+SG-041 complete. GitHub Latest v0.4.2 at a1cb175 serves the three signed-update artifacts. Anonymous downloads matched the exact audited files. Isolated packaged-backend and browser checks passed for both work folders and standalone-to-project chat. No installation was performed.
