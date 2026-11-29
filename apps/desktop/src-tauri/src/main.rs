@@ -33,6 +33,7 @@ const TRAY_MENU_QUIT: &str = "quit-storygraph-agent";
 
 mod backend_update;
 mod localization;
+mod work_folder;
 use backend_update::{check_replacement_ready, kill_child_tree};
 use localization::{native_message, NativeLabels, NativeLocale};
 
@@ -371,6 +372,11 @@ fn main() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            work_folder::work_folder_select,
+            work_folder::work_folder_scan,
+            work_folder::work_folder_read,
+            work_folder::work_folder_acknowledge,
+            work_folder::work_folder_rebind,
             backend_status,
             desktop_paths,
             load_desktop_settings,

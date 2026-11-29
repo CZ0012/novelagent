@@ -16,7 +16,7 @@ _TOOL_HELP = {
     "pick_writer": "Choose a configured Writer for this session; author execution is still required.",
     "discover_capabilities": "List tools allowed in this collaboration mode and available writing methods.",
     "read_skill": "Load one packaged writing method for the Main Agent.",
-    "inspect_project": "Find chapters and scenes by title or ID in the current project outline.",
+    "inspect_project": "Inspect actual current project identity, chapters, scenes and imported library metadata; never source prose.",
     "inspect_reviews": "Inspect existing proposal statuses and available evidence from scoped review reports.",
     "open_workflow": "Offer a clickable destination for the author to open in the workbench.",
     "inspect_sources": "List explicitly selected references and their exact versions.",

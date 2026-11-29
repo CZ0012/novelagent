@@ -7,7 +7,7 @@ import { MODEL_TASKS, removeConnection, resolvedTask, supportsExplicitThinking, 
 
 export function modelExecutionLabel(execution: ModelExecution | null | undefined): string {
   if (!execution) return uiText.modelRouting.missingAssignment;
-  return `${uiText.modelRouting.roles[execution.task]} 路 ${execution.profile_name || uiText.modelRouting.inherited} 路 ${execution.model || uiText.common.notConfigured} 路 ${uiText.modelRouting.protocols[execution.protocol] ?? execution.protocol}${execution.thinking_mode ? ` 路 ${uiText.modelRouting.thinkingModes[execution.thinking_mode]}` : ""}${execution.reasoning_effort ? ` 路 ${uiText.modelRouting.effort}: ${uiText.mainAgentLive.levels[execution.reasoning_effort]}` : ""}`;
+  return `${uiText.modelRouting.roles[execution.task]} · ${execution.profile_name || uiText.modelRouting.inherited} · ${execution.model || uiText.common.notConfigured} · ${uiText.modelRouting.protocols[execution.protocol] ?? execution.protocol}${execution.thinking_mode ? ` · ${uiText.modelRouting.thinkingModes[execution.thinking_mode]}` : ""}${execution.reasoning_effort ? ` · ${uiText.modelRouting.effort}: ${uiText.mainAgentLive.levels[execution.reasoning_effort]}` : ""}`;
 }
 
 function ConnectionFields({ apiBase, profile, saved, busy, onChange, defaultConnection = false }: {
@@ -36,7 +36,7 @@ function ConnectionFields({ apiBase, profile, saved, busy, onChange, defaultConn
     } catch { if (current()) setModels({ models: [], current_model: profile.model, current_model_available: null, status: "unavailable", error: null }); }
     finally { if (current()) setLoading(false); }
   }
-  if (profile.auth_mode === "chatgpt_plan") return <div className="model-connection-fields"><ChatGPTUsage active /><label><span>{uiText.modelRouting.connectionName}</span><input disabled={locked} value={profile.name} onChange={e => onChange({ name: e.target.value })} /></label><p>{profile.model} 路 {profile.chatgpt_account_id}</p><small>{uiText.chatgpt.save}</small></div>;
+  if (profile.auth_mode === "chatgpt_plan") return <div className="model-connection-fields"><ChatGPTUsage active /><label><span>{uiText.modelRouting.connectionName}</span><input disabled={locked} value={profile.name} onChange={e => onChange({ name: e.target.value })} /></label><p>{profile.model} · {profile.chatgpt_account_id}</p><small>{uiText.chatgpt.save}</small></div>;
   return <div className="model-connection-fields">
     <label><span>{uiText.modelRouting.connectionName}</span><input disabled={locked} maxLength={80} value={profile.name} onChange={(event) => onChange({ name: event.target.value })} /></label>
     <label><span>{uiText.modelRouting.protocol}</span><select disabled={locked} value={profile.protocol} onChange={(event) => onChange({ protocol: event.target.value as ModelProtocol })}>{Object.entries(uiText.modelRouting.protocols).map(([protocol, label]) => <option value={protocol} key={protocol}>{label}</option>)}</select></label>
@@ -85,7 +85,7 @@ export function ModelRoutingSettings({ apiBase, settings, form, onFormChange, ap
         if (patch.clear_api_key !== undefined) onClearApiKeyChange(patch.clear_api_key);
       }} />
     </section>
-    <details className="settings-block settings-disclosure model-connections"><summary>{uiText.modelRouting.connections} 路 {profiles.length}</summary><small>{uiText.modelRouting.connectionsHelp}</small>
+    <details className="settings-block settings-disclosure model-connections"><summary>{uiText.modelRouting.connections} · {profiles.length}</summary><small>{uiText.modelRouting.connectionsHelp}</small>
       {profiles.map((profile) => <details key={profile.id} className="connection-profile"><summary>{profile.name || uiText.modelRouting.newConnection}<small>{profile.model || uiText.common.notConfigured}</small></summary>
         <ConnectionFields apiBase={apiBase} profile={profile} saved={settings?.connection_profiles?.find((item) => item.id === profile.id) ?? null} busy={busy} onChange={(patch) => onFormChange((current) => ({ ...current, connection_profiles: current.connection_profiles?.map((item) => item.id === profile.id ? { ...item, ...patch } : item) }))} />
         <button type="button" disabled={busy} onClick={() => onFormChange((current) => removeConnection(current, profile.id))}><Trash2 size={14} />{uiText.modelRouting.removeConnection}</button><small>{uiText.modelRouting.removeHelp}</small>
@@ -93,7 +93,7 @@ export function ModelRoutingSettings({ apiBase, settings, form, onFormChange, ap
       <button type="button" disabled={busy || profiles.length >= 20} onClick={() => onFormChange((current) => ({ ...current, connection_profiles: [...(current.connection_profiles ?? []), { id: crypto.randomUUID(), name: uiText.modelRouting.newConnection, protocol: "chat_completions", base_url: "", model: "", json_mode: true, thinking_mode: "provider_default" }] }))}><Plus size={14} />{uiText.modelRouting.addConnection}</button>
     </details>
     <details className="settings-block settings-disclosure task-model-settings"><summary>{uiText.modelRouting.taskSection}</summary><small>{uiText.modelRouting.taskHelp}</small>
-      {MODEL_TASKS.map((task) => <label key={task}><span>{uiText.modelRouting.roles[task]}</span><select disabled={busy} value={form.task_assignments?.[task] ?? ""} onChange={(event) => onFormChange((current) => ({ ...current, task_assignments: { ...current.task_assignments, [task]: event.target.value || null } }))}><option value="">{uiText.modelRouting.defaultOption}</option>{profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name || profile.id} 路 {profile.model || uiText.common.notConfigured}</option>)}</select><small>{modelExecutionLabel(resolvedTask(settings, task))}</small></label>)}
+      {MODEL_TASKS.map((task) => <label key={task}><span>{uiText.modelRouting.roles[task]}</span><select disabled={busy} value={form.task_assignments?.[task] ?? ""} onChange={(event) => onFormChange((current) => ({ ...current, task_assignments: { ...current.task_assignments, [task]: event.target.value || null } }))}><option value="">{uiText.modelRouting.defaultOption}</option>{profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name || profile.id} · {profile.model || uiText.common.notConfigured}</option>)}</select><small>{modelExecutionLabel(resolvedTask(settings, task))}</small></label>)}
       <p className="model-qa-note">{uiText.modelRouting.qaRuleBased}</p>
     </details>
   </>;

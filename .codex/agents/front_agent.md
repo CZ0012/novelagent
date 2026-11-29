@@ -372,3 +372,6 @@ Display saved finite provider error categories when reopening a failed authoring
 ## SG-040 live turns
 
 Keep real public reply chunks visible while composing and after navigation. Replace transient progress with the canonical terminal envelope, recover interrupted turns via a safe read and scope remembered effort to the connection and model.
+
+Show the remembered work folder for its project. Stage a newly picked directory before choosing its destination. Compare reviewed decisions and file hashes on return, show partial failures, and keep source selection distinct from import. Preview the exact excerpt before optional model classification.
+Provide independent and per-book chat entry points. Save deliberate empty project selection, reset stale linked pointers, and require an explicit book choice before moving complete chat history.

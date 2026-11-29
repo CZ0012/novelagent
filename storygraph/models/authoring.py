@@ -408,7 +408,7 @@ class AuthoringSkillArgs(ContractModel):
 
 
 class AuthoringWorkflowArgs(AuthoringNavigationContext):
-    target: Literal["conversation", "design", "checks", "manuscript", "sources", "graph", "settings", "planning", "proposals", "writer", "continuity"]
+    target: Literal["conversation", "design", "checks", "manuscript", "sources", "graph", "settings", "planning", "proposals", "writer", "continuity", "work_folder"]
 
 
 class AuthoringToolAction(ContractModel):

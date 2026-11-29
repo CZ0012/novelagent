@@ -1,3 +1,7 @@
+import { IndependentChat, IndependentConversations } from "./IndependentChat";
+import { independentChatText } from "./independentChatText";
+import { WorkFolderPanel } from "./WorkFolderPanel";
+import { workFolderText } from "./workFolderText";
 import { AssistantReply } from "./AssistantReply";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -472,6 +476,7 @@ export default function App() {
   const restoredViewBackends = useRef(new Set<string>());
   const savedView = (backend: string, targetProjectId?: string) => { try { return readWorkbenchView(window.localStorage, backend, targetProjectId); } catch { return null; } };
   const bootstrapSessionId = useMemo(() => savedView(apiBase)?.sessions[projectId], [apiBase, projectId]);
+  const [independentTitle, setIndependentTitle] = useState<{apiBase:string;id:string;title:string}>();
   const [mainAgentInitialIdea, setMainAgentInitialIdea] = useState<{ apiBase: string; projectId: string; idea: string } | null>(null);
   const [sceneId, setSceneId] = useState("");
   const [chapterSelection, setChapterSelection] = useState<{ projectId: string; id: string } | null>(null);
@@ -486,6 +491,8 @@ export default function App() {
   }, []);
   const [notebookScope, setNotebookScope] = useState<string | null>(null);
   const [authoringPanelHost, setAuthoringPanelHost] = useState<HTMLDivElement | null>(null);
+  const [workFolderOpen, setWorkFolderOpen] = useState(false);
+  const [workFolderSummary, setWorkFolderSummary] = useState({ busy: false, changes: 0, failed: false });
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("write");
   useEffect(() => { if (workspaceTab === "notebook" && projectId) setNotebookScope(JSON.stringify([apiBase, projectId])); }, [workspaceTab, apiBase, projectId]);
   useEffect(() => { if (workspaceTab === "planning" || workspaceTab === "authoring" || workspaceTab === "checks") setInspectorOpen(false); }, [workspaceTab]);
@@ -756,7 +763,7 @@ export default function App() {
     [currentChapterId, selectedProject]
   );
   const readingChapter = selectedProject?.chapters.find((chapter) => chapter.id === readingChapterId) ?? null;
-  const hasWorkspace = projects.length > 0;
+  const hasWorkspace = Boolean(selectedProject);
   const hasScene = Boolean(projectId && sceneId);
   const endpoint = useMemo(
     () => (projectId && sceneId ? `/projects/${projectId}/scenes/${sceneId}` : ""),
@@ -1113,25 +1120,21 @@ export default function App() {
       setProjects(nextProjects);
       setWorkspaceLoaded(true);
 
-      if (!nextProjects.length) {
-        resetProposalScope();
-        setProjectId("");
-        setSceneId("");
-        setContextPack(null);
-        setDraft(null);
-        setDraftText("");
-        setDraftSummary("");
-        setRun(null);
-        setRunEvents([]);
-        setContinuityReport(null);
-        setGraphPreview(null);
-        return { projectId: "", sceneId: "" };
-      }
-
       const restoring = !restoredViewBackends.current.has(apiBase);
       const restored = restoring ? savedView(apiBase) : null;
-      const nextProject =
-        nextProjects.find((project) => project.id === (preferredProjectId || restored?.projectId)) ?? nextProjects[0];
+      const requested = preferredProjectId ?? (restoring ? restored?.projectId : activeProjectIdRef.current);
+      const nextProject = nextProjects.find(project => project.id === requested);
+      restoredViewBackends.current.add(apiBase);
+      // An empty selection is deliberate. Never substitute another book's files
+      // when reopening independent chat, or when a saved project disappeared.
+      if (!nextProject) {
+        resetProposalScope();
+        setProjectId(""); setSceneId(""); setReadingChapterId(null);
+        setContextPack(null); setDraft(null); setDraftText(""); setDraftSummary("");
+        setRun(null); setRunEvents([]); setContinuityReport(null); setGraphPreview(null);
+        setSourceDocuments([]); setSelectedAgentSourceIds(new Set()); setSessionWriterChoice(null);
+        return { projectId: "", sceneId: "" };
+      }
       const availableScenes = flattenScenes(nextProject);
       const nextScene =
         availableScenes.find((scene) => scene.id === (preferredSceneId || (restored?.projectId === nextProject.id ? restored.sceneId : ""))) ?? availableScenes[0] ?? null;
@@ -2281,6 +2284,7 @@ export default function App() {
   );
 
   const navigateAuthoring = (target: AuthoringNavigation) => {
+    if (target.target === "work_folder") { setWorkFolderOpen(true); return; }
     if (target.target === "design" || target.target === "checks") { setWorkspaceTab(target.target === "design" ? "authoring" : "checks"); return; }
     if (target.target === "conversation") { setWorkspaceTab("write"); return; }
     if (target.target === "settings") { setActiveTab("settings"); return; }
@@ -2948,11 +2952,11 @@ export default function App() {
     const restored = savedView(apiBase, projectId);
     const chapterId = restored?.projectId === projectId && projects.find(project => project.id === projectId)?.chapters.some(chapter => chapter.id === restored.chapterId) ? restored.chapterId ?? null : null;
     setReadingChapterId(chapterId); setAgentTarget(chapterId ? "composition" : "scene"); pendingManuscriptSelectionRef.current = null;
-    setSessionNavigation(undefined);
+    setSessionNavigation(current => current?.apiBase === apiBase && current.projectId === projectId ? current : undefined);
   }, [apiBase, projectId]);
 
   useEffect(() => {
-    if (!workspaceLoaded || !projectId || !restoredViewBackends.current.has(apiBase)) return;
+    if (!workspaceLoaded || !restoredViewBackends.current.has(apiBase)) return;
     const timer = window.setTimeout(() => {
       if (activeApiBaseRef.current !== apiBase || activeProjectIdRef.current !== projectId) return;
       const previous = savedView(apiBase);
@@ -3338,6 +3342,15 @@ export default function App() {
               );
             };
 
+  const startIndependentChat = () => requestProposalNavigation(independentChatText(uiLocale).newChat, () => {
+    setProjectId(""); setSceneId(""); setReadingChapterId(null); setDraft(null);
+    setDraftText(""); setDraftSummary(""); setContextPack(null); setGraphPreview(null);
+    setSourceDocuments([]); setSelectedAgentSourceIds(new Set()); setSessionWriterChoice(null);
+    setSessionNavigation({ apiBase, projectId:"", nonce:Date.now() });
+    setActiveMainSession({ apiBase, projectId:"", id:null, version:0 });
+    setSidebarView("sessions"); setInspectorOpen(false); setMobileSidebarOpen(false);
+  });
+
   return (
     <div className="workbench">
       <WorkbenchHeader title={selectedProject?.title ?? appText.brandName} statusTone={backendStatusTone}
@@ -3382,7 +3395,14 @@ export default function App() {
         {mobileSidebarOpen && <button className="navigation-scrim" aria-label={uiText.authorWorkspace.closeAgent} type="button" onClick={() => setMobileSidebarOpen(false)} />}
         <aside className={`sidebar author-sidebar ${mobileSidebarOpen ? "mobile-sidebar-open" : ""}`}>
           <div className="author-sidebar-heading"><span>{uiText.shellDesk.workspace}</span><button type="button" className="icon-button sidebar-close" aria-label={uiText.authorWorkspace.closeAgent} onClick={() => setMobileSidebarOpen(false)}><X size={15} /></button></div>
-          {hasWorkspace && <label className="author-project-picker"><span>{uiText.shellDesk.currentProject}</span><select aria-label={uiText.shellDesk.switchProject} disabled={busy !== null || !projects.length} value={projectId} onChange={event => selectWorkbenchProject(event.target.value)}>{projects.length ? projects.map(project => <option key={project.id} value={project.id}>{project.title}</option>) : <option value="">{workspaceLoadError ? uiText.navigation.connectionFailed : uiText.common.notCreated}</option>}</select></label>}
+          <button type="button" className="global-chat-new" onClick={startIndependentChat}>{independentChatText(uiLocale).newChat}</button>
+          {workspaceLoaded && projects.length > 0 && <label className="author-project-picker"><span>{uiText.shellDesk.currentProject}</span><select aria-label={uiText.shellDesk.switchProject} disabled={busy !== null || !projects.length} value={projectId} onChange={event => { if (event.target.value) selectWorkbenchProject(event.target.value); else startIndependentChat(); }}><option value="">{independentChatText(uiLocale).independent} · {independentChatText(uiLocale).noProject}</option>{projects.length ? projects.map(project => <option key={project.id} value={project.id}>{project.title}</option>) : <option value="">{workspaceLoadError ? uiText.navigation.connectionFailed : uiText.common.notCreated}</option>}</select></label>}
+          {hasWorkspace && <button type="button" className="project-chat-new" onClick={() => { setSidebarView("sessions"); setSessionNavigation({ apiBase, projectId, nonce:Date.now() }); setInspectorOpen(false); }}>{independentChatText(uiLocale).inBook}</button>}
+          {!projectId && <IndependentConversations apiBase={apiBase} locale={uiLocale}
+            onTitle={(id,title) => setIndependentTitle(current => current?.apiBase===apiBase && current.id===id && current.title===title ? current : {apiBase,id,title})}
+            selectedId={activeMainSession?.projectId === "" && activeMainSession.apiBase === apiBase ? activeMainSession.id : null}
+            revision={activeMainSession?.projectId === "" ? activeMainSession.version : 0}
+            onOpen={id => { setSessionNavigation({ apiBase, projectId:"", nonce:Date.now(), sessionId:id }); setInspectorOpen(false); setMobileSidebarOpen(false); }} />}
           {hasWorkspace && <AuthorSidebarTabs active={sidebarView} onChange={setSidebarView} />}
           <div className={`author-project-navigation ${!hasWorkspace ? "without-project" : ""}`} hidden={hasWorkspace && sidebarView !== "chapters"}>
           <ProjectSidebar
@@ -3490,12 +3510,12 @@ export default function App() {
           />
           </div>
           <div className="author-conversation-navigation" hidden={!hasWorkspace || sidebarView !== "sessions"}>
-            <ProjectConversations apiBase={apiBase} projectId={projectId}
+            {hasWorkspace && <ProjectConversations apiBase={apiBase} projectId={projectId}
               canEdit={canGenerate}
               activeSessionId={activeMainSession?.apiBase === apiBase && activeMainSession.projectId === projectId ? activeMainSession.id : null}
               sessionVersion={activeMainSession?.apiBase === apiBase && activeMainSession.projectId === projectId ? activeMainSession.version : 0}
               onOpen={target => requestProposalNavigation(uiText.authoring.title, () => { setSessionNavigation({ apiBase, projectId, nonce: Date.now(), ...target }); setMobileSidebarOpen(false); setInspectorOpen(false); })}
-              onNew={() => requestProposalNavigation(uiText.authoring.title, () => { setSessionNavigation({ apiBase, projectId, nonce: Date.now() }); setMobileSidebarOpen(false); setInspectorOpen(false); })} />
+              onNew={() => requestProposalNavigation(uiText.authoring.title, () => { setSessionNavigation({ apiBase, projectId, nonce: Date.now() }); setMobileSidebarOpen(false); setInspectorOpen(false); })} />}
           </div>
           {hasWorkspace && <AuthorMaterialNavigation active={workspaceTab} onNavigate={area => requestProposalNavigation(uiText.workspace.mainWorkspaceAria, () => { setWorkspaceTab(area); setMobileSidebarOpen(false); })} />}
           {hasWorkspace && <details className="author-project-utilities"><summary><Settings size={14} />{uiText.navigation.tools}</summary>
@@ -3512,7 +3532,68 @@ export default function App() {
         </aside>
 
         <main className="editor editor-with-main-agent">
-          <MainAgentDock scopeKey={projectId ? JSON.stringify([apiBase, projectId]) : undefined} manuscript={<>
+          {projectId && <button type="button" className="work-folder-open" onClick={() => setWorkFolderOpen(value => !value)}>
+            {workFolderText(uiLocale).title}
+            {workFolderSummary.busy ? ` · ${workFolderText(uiLocale).checking}` : workFolderSummary.failed
+              ? ` · ${workFolderText(uiLocale).checkFailed}` : workFolderSummary.changes > 0
+                ? ` · ${workFolderText(uiLocale).summary(workFolderSummary.changes)}` : ""}
+          </button>}
+          <div hidden={!workFolderOpen}>
+            {workspaceLoaded && !workspaceLoadError && <WorkFolderPanel
+              key={`work-folder:${apiBase}:${projectId}`}
+              apiBase={apiBase} projectId={projectId} projectTitle={selectedProject?.title} locale={uiLocale}
+              projectLanguage={selectedProject?.language ?? "zh-CN"}
+              canCreate={canReview} canWrite={canGenerate && busy === null}
+              modelReady={taskConnectionReady(agentSettings, "discussion")}
+              modelLabel={modelExecutionLabel(resolvedTask(agentSettings, "discussion"))}
+              onSummary={setWorkFolderSummary} onClose={() => setWorkFolderOpen(false)}
+              prepareImport={async file => {
+                const kind = classifyDocumentFile(file.name);
+                if (kind.kind !== "supported") throw new Error("unsupported");
+                return prepareSourceDocumentImport(file, kind.mediaType);
+              }}
+              onCreate={async (title, language) => {
+                const defaults = (await loadLocaleCatalog(language)).contentDefaults;
+                const result = await apiPost<{ project_id: string }>(apiBase, "/projects", {
+                  title, language, genre: defaults.genre,
+                  narrative_pov: defaults.narrativePov, target_length: null
+                });
+                return result.project_id;
+              }}
+              onImported={async id => {
+                if (activeApiBaseRef.current !== apiBase) return;
+                if (id !== projectId) { await refreshWorkspace(id); await refreshGraphPreview(id); }
+                else await refreshSources(id);
+                setWorkspaceTab("sources");
+              }}
+            />}
+          </div>
+
+          {!projectId ? <IndependentChat key={`independent:${apiBase}`} apiBase={apiBase} locale={uiLocale}
+            bootstrapSessionId={bootstrapSessionId} displayedTitle={independentTitle?.apiBase === apiBase ? independentTitle : undefined}
+            navigation={sessionNavigation?.apiBase === apiBase && sessionNavigation.projectId === "" ? sessionNavigation : undefined}
+            canGenerate={canGenerate && workspaceLoaded && !workspaceLoadError}
+            modelReady={taskConnectionReady(agentSettings,"discussion")}
+            modelLabel={modelExecutionLabel(resolvedTask(agentSettings,"discussion"))}
+            modelKey={JSON.stringify(resolvedTask(agentSettings,"discussion"))}
+            onSession={(id,version) => setActiveMainSession(current => current?.apiBase===apiBase && current.projectId==="" && current.id===id && current.version===version ? current : {apiBase,projectId:"",id,version})}
+            onOpenSettings={() => setActiveTab("settings")} onOpenFolder={() => setWorkFolderOpen(true)}
+            projects={projects} onLinked={(target, id) => {
+              if (activeApiBaseRef.current !== apiBase || activeProjectIdRef.current !== "") return;
+              selectWorkbenchProject(target);
+              const targetProject = projects.find(project => project.id === target);
+              const view = targetProject ? resolveWorkbenchProjectView(targetProject, savedView(apiBase,target)) : null;
+              const previous = savedView(apiBase);
+              // The conversation moved; never reopen its old standalone pointer.
+              try { writeWorkbenchView(window.localStorage, apiBase, {
+                projectId: target, sceneId: view?.sceneId ?? "", area: "write",
+                sessions: { ...previous?.sessions, "": "", [target]: id }
+              }); } catch { /* Navigation preferences remain optional. */ }
+              setActiveMainSession({apiBase,projectId:target,id,version:0});
+              setSessionNavigation({apiBase,projectId:target,nonce:Date.now(),sessionId:id});
+              setSidebarView("sessions");setWorkspaceTab("write");
+            }}
+          /> :           <MainAgentDock scopeKey={projectId ? JSON.stringify([apiBase, projectId]) : undefined} manuscript={<>
           {hasWorkspace && <section className="scene-toolbar">
             <div>
               <h1>
@@ -3951,17 +4032,8 @@ export default function App() {
           </details>
           )}
           </>}>
-            {!projectId ? <MainAgentWelcome apiBase={apiBase} modelKey={JSON.stringify(resolvedTask(agentSettings, "discussion"))} key={`welcome:${apiBase}`} busy={busy !== null || !workspaceLoaded || workspaceLoadError} canCreate={canReview} modelReady={taskConnectionReady(agentSettings, "discussion")} onOpenSettings={() => setActiveTab("settings")} onCreate={async (idea, language, effortRequest, onEvent) => { await runAction("create-authoring-project", async () => {
-              const base = apiBase;
-              await startMainAgentProject({ apiBase: base, idea, language, effortRequest, onEvent, modelReady: taskConnectionReady(agentSettings, "discussion"), onProjectCreated: async id => {
-                if (activeApiBaseRef.current !== base || activeProjectIdRef.current !== projectId) return;
-                setMainAgentInitialIdea({ apiBase: base, projectId: id, idea });
-                await refreshWorkspace(id);
-                await refreshGraphPreview(id);
-                setWorkspaceTab("write");
-              } });
-            }); }} /> : <AuthoringStudio key={`authoring:${apiBase}:${projectId}`} apiBase={apiBase} projectId={projectId} projectLanguage={selectedProject?.language ?? ""} active={true} layout="dock" bootstrapSessionId={bootstrapSessionId} sessionNavigation={sessionNavigation?.apiBase === apiBase && sessionNavigation.projectId === projectId ? sessionNavigation : undefined} onActiveSessionChange={(id, version) => setActiveMainSession(current => current?.apiBase === apiBase && current.projectId === projectId && current.id === id && current.version === version ? current : { apiBase, projectId, id, version })} panelHost={authoringPanelHost} activePanel={workspaceTab === "authoring" ? "design" : workspaceTab === "checks" ? "checks" : "conversation"} onWriterContext={value => setSessionWriterChoice(current => { const next = value ? { apiBase, projectId, ...value } : null; return current?.apiBase === next?.apiBase && current?.projectId === next?.projectId && current?.sessionId === next?.sessionId && current?.choice?.fingerprint === next?.choice?.fingerprint ? current : next; })} onNavigate={navigateAuthoring} initialIdea={mainAgentInitialIdea?.apiBase === apiBase && mainAgentInitialIdea.projectId === projectId ? mainAgentInitialIdea.idea : undefined} draftSelection={!draftDirty && !draftLoading && draft?.project_id === projectId && draft.scene_id === sceneId && draftSelectionRange ? { ...draftSelectionRange, draftId: draft.id } : null} currentSceneId={readingChapter ? undefined : sceneId} currentChapterId={readingChapter?.id ?? selectedProject?.chapters.find(chapter => chapter.scenes.some(scene => scene.id === sceneId))?.id} onOpenSettings={() => setActiveTab("settings")} canReview={canReview} onStructureApplied={async id => { if (activeApiBaseRef.current !== apiBase || activeProjectIdRef.current !== projectId) return; requestProposalNavigation(uiText.authoring.title, () => { void runAction("authoring-structure-refresh", async () => { await refreshWorkspace(projectId, id); await refreshGraphPreview(projectId); setContextPack(null); }); }); }} canGenerate={canGenerate && projectLanguageReady} modelReady={taskConnectionReady(agentSettings, "discussion")} usingChatGPTPlan={resolvedTask(agentSettings, "discussion")?.auth_mode === "chatgpt_plan"} modelLabel={modelExecutionLabel(resolvedTask(agentSettings, "discussion"))} effortKey={JSON.stringify(resolvedTask(agentSettings, "discussion"))} sources={sourceDocuments} proposals={proposals} scenes={selectedProject?.chapters.flatMap(chapter => chapter.scenes) ?? []} names={graphPreview?.project_id === projectId ? Object.fromEntries(graphPreview.nodes.map(node => [node.id, node.label])) : {}} draft={draft} draftDirty={draftDirty || draftLoading} onHandoff={(id, savedDraft) => requestProposalNavigation(uiText.authoring.handoff, () => { setReadingChapterId(null); setChapterSelection(null); setAgentTarget("scene"); setSelectedAgentSourceIds(new Set()); setAgentDiscussionForm({ ...defaultAgentDiscussionForm, mode: savedDraft?.text.trim() ? "revise_scene" : "create_scene", instruction: savedDraft?.text.trim() ? uiText.authoring.revisionInstruction : uiText.authoring.handoffInstruction, includeLatestDraft: Boolean(savedDraft?.text.trim()) }); setSceneId(id); setWorkspaceTab("write"); setActiveTab("agent"); setContextPack(null); })} />}
-          </MainAgentDock>
+            <AuthoringStudio key={`authoring:${apiBase}:${projectId}`} apiBase={apiBase} projectId={projectId} projectLanguage={selectedProject?.language ?? ""} active={true} layout="dock" bootstrapSessionId={bootstrapSessionId} sessionNavigation={sessionNavigation?.apiBase === apiBase && sessionNavigation.projectId === projectId ? sessionNavigation : undefined} onActiveSessionChange={(id, version) => setActiveMainSession(current => current?.apiBase === apiBase && current.projectId === projectId && current.id === id && current.version === version ? current : { apiBase, projectId, id, version })} panelHost={authoringPanelHost} activePanel={workspaceTab === "authoring" ? "design" : workspaceTab === "checks" ? "checks" : "conversation"} onWriterContext={value => setSessionWriterChoice(current => { const next = value ? { apiBase, projectId, ...value } : null; return current?.apiBase === next?.apiBase && current?.projectId === next?.projectId && current?.sessionId === next?.sessionId && current?.choice?.fingerprint === next?.choice?.fingerprint ? current : next; })} onNavigate={navigateAuthoring} initialIdea={mainAgentInitialIdea?.apiBase === apiBase && mainAgentInitialIdea.projectId === projectId ? mainAgentInitialIdea.idea : undefined} draftSelection={!draftDirty && !draftLoading && draft?.project_id === projectId && draft.scene_id === sceneId && draftSelectionRange ? { ...draftSelectionRange, draftId: draft.id } : null} currentSceneId={readingChapter ? undefined : sceneId} currentChapterId={readingChapter?.id ?? selectedProject?.chapters.find(chapter => chapter.scenes.some(scene => scene.id === sceneId))?.id} onOpenSettings={() => setActiveTab("settings")} canReview={canReview} onStructureApplied={async id => { if (activeApiBaseRef.current !== apiBase || activeProjectIdRef.current !== projectId) return; requestProposalNavigation(uiText.authoring.title, () => { void runAction("authoring-structure-refresh", async () => { await refreshWorkspace(projectId, id); await refreshGraphPreview(projectId); setContextPack(null); }); }); }} canGenerate={canGenerate && projectLanguageReady} modelReady={taskConnectionReady(agentSettings, "discussion")} usingChatGPTPlan={resolvedTask(agentSettings, "discussion")?.auth_mode === "chatgpt_plan"} modelLabel={modelExecutionLabel(resolvedTask(agentSettings, "discussion"))} effortKey={JSON.stringify(resolvedTask(agentSettings, "discussion"))} sources={sourceDocuments} proposals={proposals} scenes={selectedProject?.chapters.flatMap(chapter => chapter.scenes) ?? []} names={graphPreview?.project_id === projectId ? Object.fromEntries(graphPreview.nodes.map(node => [node.id, node.label])) : {}} draft={draft} draftDirty={draftDirty || draftLoading} onHandoff={(id, savedDraft) => requestProposalNavigation(uiText.authoring.handoff, () => { setReadingChapterId(null); setChapterSelection(null); setAgentTarget("scene"); setSelectedAgentSourceIds(new Set()); setAgentDiscussionForm({ ...defaultAgentDiscussionForm, mode: savedDraft?.text.trim() ? "revise_scene" : "create_scene", instruction: savedDraft?.text.trim() ? uiText.authoring.revisionInstruction : uiText.authoring.handoffInstruction, includeLatestDraft: Boolean(savedDraft?.text.trim()) }); setSceneId(id); setWorkspaceTab("write"); setActiveTab("agent"); setContextPack(null); })} />
+          </MainAgentDock>}
         </main>
 
         <aside className={`inspector ${activeTab === "settings" ? "inspector-settings" : ""}`} hidden={!inspectorOpen}>

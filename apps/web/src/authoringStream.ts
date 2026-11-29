@@ -10,8 +10,14 @@ export function reduceLiveTurn(previous: LiveTurn, event: TurnEvent): LiveTurn {
   return { ...previous, phase: event.status, tool: undefined };
 }
 // NDJSON is decoded as bytes arrive. Only explicitly public text events reach the UI.
-export async function streamAuthoringTurn(base: string, project: string, session: string, body: unknown, onEvent: (event: TurnEvent) => void): Promise<AuthoringSession> {
-  const response = await fetch(base + authoringPath(project, session) + "/turn/stream", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+export function streamAuthoringTurn(base: string, project: string, session: string, body: unknown, onEvent: (event: TurnEvent) => void): Promise<AuthoringSession> {
+  return streamScopedTurn(base, authoringPath(project, session), project, session, body, onEvent);
+}
+export function streamIndependentTurn(base: string, session: string, body: unknown, onEvent: (event: TurnEvent) => void): Promise<AuthoringSession> {
+  return streamScopedTurn(base, `/conversations/${encodeURIComponent(session)}`, "__standalone_main__", session, body, onEvent);
+}
+async function streamScopedTurn(base: string, path: string, project: string, session: string, body: unknown, onEvent: (event: TurnEvent) => void): Promise<AuthoringSession> {
+  const response = await fetch(base + path + "/turn/stream", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!response.ok) {
     let category: string | null = null;
     try { const payload = await response.json(); const value = payload.detail?.category ?? payload.category; if (typeof value === "string") category = value; } catch { /* Never display raw provider bodies. */ }

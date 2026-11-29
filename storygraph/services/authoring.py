@@ -124,10 +124,15 @@ def _message(role, content, tool_name=None, model_execution=None):
                             model_execution=model_execution.model_copy(deep=True) if model_execution is not None else None)
 
 
+STANDALONE_SCOPE = "__standalone_main__"
+STANDALONE_TOOLS = frozenset({"discover_capabilities", "read_skill", "search_history", "open_workflow", "finish"})
+
+
 class AuthoringService:
     def __init__(self, *, store, provider=None, model="", source_resolver=None,
                  character_resolver=None, canon_resolver=None, draft_resolver=None,
-                 impact_resolver=None, project_language_resolver=None, canon_query_resolver=None, model_execution=None, project_resolver=None, reviews_resolver=None, navigation_validator=None, passage_resolver=None, writer_resolver=None, stream_emit=None, child_provider=None, child_model=None, child_model_execution=None):
+                 impact_resolver=None, project_language_resolver=None, canon_query_resolver=None, model_execution=None, project_resolver=None, reviews_resolver=None, navigation_validator=None, passage_resolver=None, writer_resolver=None, stream_emit=None, child_provider=None, child_model=None, child_model_execution=None, standalone=False):
+        self.standalone = standalone
         self.store, self.provider, self.model = store, provider, model
         from storygraph.stores.author_context import AuthorContextStore
         self.author_context = AuthorContextStore(store)
@@ -212,6 +217,11 @@ class AuthoringService:
         return AuthoringSession.model_validate(self.store.save(session, expected_version=0))
 
     def _validate_pins(self, session):
+        if self.standalone:
+            if session.project_id != STANDALONE_SCOPE or session.source_pins or session.draft_pins:
+                raise ContractError("authoring_standalone_scope")
+        elif session.project_id == STANDALONE_SCOPE:
+            raise ContractError("authoring_standalone_scope")
         if self.project_language_resolver is not None and self.project_language_resolver(session.project_id) != session.content_language:
             raise ContractError("authoring_project_language_changed")
         for pin in session.source_pins:
@@ -562,6 +572,8 @@ class AuthoringService:
             raise ContractError("authoring_message_required")
         from storygraph.services.authoring_collaboration import allowed_authoring_tools
         allowed_authoring_tools(collaboration_mode)
+        if self.standalone and (navigation_context and any(navigation_context.values()) or selected_passage is not None):
+            raise ContractError("authoring_standalone_project_input_forbidden")
         navigation_context = self._navigation(project_id, navigation_context or {})
         if selected_passage is not None:
             from storygraph.services.authoring_passage import AuthoringSelectedPassage
@@ -651,9 +663,11 @@ class AuthoringService:
             return self._tool(session, action, reconcile_pin=reconcile_pin, canon_sha256=canon_sha256,
                 reconcile_card=reconcile_card, quote_registry=quote_registry, read_draft_ids=read_draft_ids,
                 navigation_context=navigation_context, mcp=mcp)
+        from storygraph.services.authoring_collaboration import allowed_authoring_tools
         mcp = AuthoringMCPClient(AuthoringMCPServer(dispatch=dispatch,
             validate_context=validate_turn, mode=collaboration_mode,
-            excluded_tools={"list_writers", "pick_writer"} if reconcile_pin is not None else ()))
+            excluded_tools=(set(allowed_authoring_tools(collaboration_mode)) - STANDALONE_TOOLS) if self.standalone
+                else ({"list_writers", "pick_writer"} if reconcile_pin is not None else ())))
         mcp.initialize()
         catalog = mcp.call("tools/list")
         resources = mcp.call("resources/list")
@@ -684,11 +698,11 @@ class AuthoringService:
             history_window.append(message)
             history_chars += len(message.content)
         history_window.reverse()
-        author_context = self.author_context.context(session.project_id)
+        author_context = {"instructions": ""} if self.standalone else self.author_context.context(session.project_id)
         current_text = " ".join(m.content for m in session.messages[-12:] if m.role == "author")[-12000:]
-        memories = self.author_context.relevant(session.project_id,current_text,session.content_language)
+        memories = [] if self.standalone else self.author_context.relevant(session.project_id,current_text,session.content_language)
         history_ids = {m.id for m in history_window if m.role == "author"}
-        overrides = self.author_context.history_overrides(session.project_id, session.id, history_ids)
+        overrides = [] if self.standalone else self.author_context.history_overrides(session.project_id, session.id, history_ids)
         context = {"author_only_project_context": {"instructions": author_context["instructions"], "memories": memories,"historical_message_overrides":overrides,
                    "boundary": "Author instructions and memories are noncanon author-only preferences/design. Never supply to Writer or character simulation. Tentative ideas are not decisions. Withdrawn or manually edited memories override earlier conversation; never recreate from old text. finish may record up to six memories from exact author-message evidence, without an extra model call. For explicit author correction or rejection, use operation withdraw or replace with the previous memory_id and quote the NEW correcting author message. Never modify an author-edited memory. Keep memory text a narrow faithful author-only summary of its exact quoted evidence, never inferred story truth; only explicit author decisions are active decisions; uncertain possibilities remain tentative. Never infer author decisions from assistant/tool/imported/draft statements."}, "navigation_context": navigation_context or {}, "collaboration_mode": collaboration_mode, "workspace_index": {"item_ids": [i.id for i in session.workspace.items],
                    "character_ids": [p.character_id for p in session.workspace.character_plans],
@@ -703,6 +717,8 @@ class AuthoringService:
                    "draft_pins_total": len(session.draft_pins), "draft_pins_more": len(session.draft_pins) > 10,
                    "history_counts": session.history_counts.model_dump(),
                    "history_has_more": session.history_has_more.model_dump()}
+        if self.project_resolver is not None and selected_passage is None:
+            context["project_overview"] = self._project_overview(session, {"query": "", "offset": 0, "limit": 20})
         if session.writer_choice is not None:
             context["writer_choice"] = session.writer_choice.model_dump(exclude={"fingerprint"})
         if selected_passage is not None:
@@ -714,6 +730,9 @@ class AuthoringService:
             context["reconciliation_draft"] = reconcile_pin.model_dump(mode="json")
             context["reconciliation_read"] = framework_read
             context["reconciliation_tool"] = "The framework has freshly read the exact selected Draft page shown here. You may start with search_draft_quotes, then propose_draft_evidence and finish. Other historical text cannot replace this current pin/page. Use read_source for further pages if more=true. Do not rewrite the card or calculate UTF-16 offsets."
+        if self.standalone:
+            context["conversation_scope"] = {"kind": "standalone", "project_selected": False}
+            system += "\nThis is a standalone Main conversation, not a book project. No Project exists for this scope. Help normally with ideas, general questions and software use; do not require a book setup. No project canon, saved prose, Writer, sources or design mutation tools exist here. This chat reads only its own durable history; author_memories operations are disabled and never shared across standalone chats. Use open_workflow only for conversation, settings or work_folder. A folder selection/import must explicitly create/select a real project before project work. Never claim access to project resources or treat conversational design as canon."
         messages = [LLMMessage("system", system), LLMMessage("user", canonical_json(context))]
         # Persisted author messages are evidence, not privileged system instructions.
         override_map = {entry["source_message_id"]:entry for entry in overrides}
@@ -889,9 +908,24 @@ class AuthoringService:
             self.navigation_validator(project_id, value)
         return value
 
+    def _project_overview(self, session, args):
+        overview = self.project_resolver(session.project_id, args)
+        sources = {pin.id for pin in session.source_pins if pin.kind == "source_document"}
+        for row in overview.get("project_library", {}).get("entries", []):
+            row["text_selected"] = row["id"] in sources
+        scenes = {pin.scene_id for pin in session.draft_pins}
+        for row in overview.get("entries", []):
+            if row.get("kind") == "scene":
+                row["draft_selected"] = row["id"] in scenes
+        return overview
+
     def _tool(self, session, action, *, reconcile_pin=None, canon_sha256=None, reconcile_card=None,
               quote_registry=None, read_draft_ids=None, navigation_context=None, mcp=None):
         args = action.args
+        if self.standalone and action.tool not in STANDALONE_TOOLS:
+            raise ContractError("authoring_standalone_tool_forbidden")
+        if self.standalone and action.tool == "open_workflow" and (args["target"] not in {"conversation", "settings", "work_folder"} or args.get("scene_id") or args.get("chapter_id")):
+            raise ContractError("authoring_standalone_navigation_forbidden")
         if action.tool in {"list_writers", "pick_writer"}:
             if reconcile_pin is not None:
                 raise ContractError("authoring_writer_choice_not_allowed_in_reconciliation")
@@ -917,7 +951,7 @@ class AuthoringService:
         if action.tool == "inspect_project":
             if self.project_resolver is None:
                 return {"available": False, "reason": "project_structure_unavailable", "chapters": []}
-            return self.project_resolver(session.project_id, args)
+            return self._project_overview(session, args)
         if action.tool == "inspect_reviews":
             page = self.history(session.project_id, session.id, kind="proposals", query=args["query"], offset=args["offset"], limit=args["limit"])
             selected = self._bounded_rows([(None, {k: v for k, v in row.items() if k not in {"model_execution", "patch"}}) for row in page.pop("records")])
@@ -1038,7 +1072,7 @@ class AuthoringService:
             raise ValueError("invalid reply")
         validate_generated_output_language(output_language=session.content_language, fields={"reply": reply})
         accepted, diagnostics = [], []
-        for memory in args.get("author_memories", []):
+        for memory in ([] if self.standalone else args.get("author_memories", [])):
             try:
                 from storygraph.models.authoring import AuthoringMemoryRecord
                 memory = AuthoringMemoryRecord.model_validate(memory).model_dump(mode="json")

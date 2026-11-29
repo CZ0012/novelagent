@@ -682,7 +682,7 @@ version/state still match. Manual rename always wins. Failure, ambiguous result,
 interrupted started jobs, opt-out and restart never trigger paid retries or bulk
 renaming old sessions. A title failure cannot discard the already-created session.
 
-## Incremental Main Agent turns (local 0.4.2 work)
+## Incremental Main Agent turns (0.4.2)
 
 POST to the normal turn endpoint with `/stream` appended for an
 `application/x-ndjson` response. Both endpoints share one turn claim, one
@@ -700,3 +700,48 @@ Servers bound concurrent stream workers and temporary buffers. Disconnecting
 an observer lets its already-authorized turn finish within the original budget.
 Read the session to reconcile; do not repost to reattach. Tool and output
 validation, permission checks and CAS remain authoritative.
+
+## Project inventory and author-selected work folders (0.4.2)
+
+Ordinary Main turns receive a bounded `project_overview` containing the current
+project title, chapter/scene metadata and an imported source index. The source
+index supplies metadata such as a safe display title, filename, language,
+availability, and applicable author-reviewed work-folder classification. Previous
+file versions may be marked superseded. Exact text access uses the existing
+reference and passage grants. Selected-passage turns omit the automatic overview.
+The `inspect_project` tool pages the inventory. `open_workflow` accepts
+`sources` and `work_folder` as destinations which the author can open from chat.
+
+Only the author activates the native directory picker. The desktop remembers a
+binding under its backend, workspace and project identity. The review page reads
+bounded local files and compares content hashes. Filename and excerpt suggestions
+are provisional. A separately requested classification sends the displayed
+basename and excerpt to the configured Main connection once. The response is an
+editable suggestion. The author chooses which revisions enter the source library.
+
+`GET /projects/{project_id}/work-folder/{binding_id}` returns the current
+review version and decisions. `PUT` takes the expected version and upserts the
+reviewed relative paths, SHA-256 values, categories and inclusion choices.
+Conflicting writes return 409. Imported source identity includes the binding,
+relative path and exact revision. Missing originals do not delete source records.
+The native directory capability and absolute path stay in the desktop host.
+
+## Standalone conversations and project membership (0.4.2)
+
+`/conversations` stores independent chats in the local journal. Creating one
+requires no book and creates no graph node. Its Main turn can read its own
+chat history, answer questions, and offer navigation to settings or the folder
+picker. Project inventory, manuscript text, project notebooks, Writer execution,
+and graph operations are scoped to a real project. The project-scoped creation
+and history routes continue to provide multiple conversations per book.
+
+The explicit author action `POST /conversations/{id}/link` accepts
+`{project_id, expected_version}`. A successful transaction moves the complete
+journal, search entries and current title to the chosen project under the same
+session ID. The association adds a session version. Historical text and message
+identities remain exact. Subsequent replies use the project's output language.
+The standalone listing no longer includes the linked conversation. Repeating
+the association to the same project returns its current version. An active turn,
+a stale version, or an attempt to link the same chat to a different project is
+rejected. This explicit association grants the project access to that discussion;
+its messages remain conversation history and undergo normal design/canon review.

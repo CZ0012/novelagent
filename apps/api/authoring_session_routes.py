@@ -303,9 +303,15 @@ def register_authoring_session_routes(app, *, graph, settings, proposals, drafts
                              "draft_selected": False})
         rows = [r for r in rows if args["query"].casefold() in canonical_json(r).casefold()]
         selected = rows[args["offset"]:args["offset"] + args["limit"]]
+        library = sources.authoring_metadata_page(project_id=project_id, query=args["query"],
+            offset=args["offset"], limit=args["limit"])
         return {"project_id": project_id, "title": outline["title"], "entries": selected,
                 **AuthoringService._page_metadata(len(rows), args["offset"], len(selected)),
-                "note": "Structure metadata only. Navigation does not select saved prose or grant Writer access."}
+                "project_library": {**library,
+                    "scope": "Imported Source metadata only; availability is not selection or evidence."},
+                "navigation": [{"target": "manuscript"}, {"target": "sources"}, {"target": "work_folder"}],
+                "work_folder": {"scope": "Desktop-local directory navigation; Main cannot inspect arbitrary files or paths."},
+                "note": "Actual project structure and imported library metadata only. Read source text only through explicit exact source/Draft pins or a single-turn selected passage. Navigation grants no text, Writer or canon permission."}
 
     def reviews_for(session, args):
         artifacts = proposals.list(project_id=session.project_id)
@@ -337,7 +343,7 @@ def register_authoring_session_routes(app, *, graph, settings, proposals, drafts
         return resolve_selected_passage(pin, project_id, scene_id, draft)
 
     def service(paid=False, session_id=None, *, stream_emit=None, reasoning_effort=None,
-                expected_profile_id=None, expected_model=None):
+                expected_profile_id=None, expected_model=None, standalone=False):
         provider, model, execution = None, "", None
         child_provider, child_model, child_execution = None, None, None
         if paid:
@@ -360,6 +366,9 @@ def register_authoring_session_routes(app, *, graph, settings, proposals, drafts
             if paid:
                 require_permission(AgentPermissionLevel.READ_GENERATE)
             return scope(project_id)
+        if standalone:
+            return AuthoringService(store=store, provider=provider, model=model, stream_emit=stream_emit,
+                model_execution=execution, standalone=True)
         return AuthoringService(store=store, provider=provider, model=model, stream_emit=stream_emit,
             child_provider=child_provider, child_model=child_model, child_model_execution=child_execution,
             source_resolver=source_text, draft_resolver=draft_for, canon_resolver=canon_for,
@@ -608,74 +617,11 @@ def register_authoring_session_routes(app, *, graph, settings, proposals, drafts
             lambda: (writable_session(project_id, session_id), service(True, session_id,
                 reasoning_effort=request.reasoning_effort, expected_profile_id=request.expected_profile_id,
                 expected_model=request.expected_model))[1])
-        if not stream_slots.acquire(blocking=False):
-            raise HTTPException(429, detail={"category": "authoring_stream_capacity"})
-        from storygraph.services.authoring_stream import PublicEventBuffer
-        events = PublicEventBuffer(max_events=64, max_text=120000)
-        disconnected = threading.Event()
-        terminal = []
-        finished = threading.Event()
-        muted = False
-
-        def emit(event):
-            nonlocal muted
-            if disconnected.is_set() or muted:
-                return
-            try:
-                events.put_nowait(event)
-            except queue.Full:
-                # A slow client must never hold a paid call or accumulate an
-                # unbounded delta backlog. Canonical terminal replaces previews.
-                while True:
-                    try:
-                        events.get_nowait()
-                    except queue.Empty:
-                        break
-                events.put_nowait({"type": "text_reset"})
-                muted = True
-
-        svc.stream_emit = emit
-
-        def run():
-            try:
-                result = execute(project_id, AgentPermissionLevel.READ_GENERATE,
-                    lambda: envelope(svc.turn(project_id=project_id,
-                        session_id=session_id, **request.model_dump(exclude={"reasoning_effort", "expected_profile_id", "expected_model"}))))
-                terminal.append({"type": "result", "result": result})
-            except HTTPException as exc:
-                detail = exc.detail if isinstance(exc.detail, dict) else {}
-                terminal.append({"type": "error", "category": detail.get("category", "authoring_turn_failed"),
-                    "detail": detail.get("message", "本回合已停止；请刷新查看已保存状态。")})
-            except Exception:
-                terminal.append({"type": "error", "category": "authoring_turn_failed",
-                    "detail": "本回合已停止；请刷新查看已保存状态。"})
-            finally:
-                finished.set()
-                stream_slots.release()
-
-        try:
-            # Start under the request's acquired slot, so cancellation before
-            # iterator entry cannot leak capacity. The worker owns its cleanup.
-            threading.Thread(target=run, daemon=True, name="authoring-turn-stream").start()
-        except Exception:
-            stream_slots.release()
-            raise HTTPException(503, detail={"category": "authoring_stream_unavailable"}) from None
-
-        async def body():
-            try:
-                while not finished.is_set() or not events.empty():
-                    try:
-                        event = events.get_nowait()
-                    except queue.Empty:
-                        await asyncio.sleep(0.03)
-                        continue
-                    yield json.dumps(event, ensure_ascii=False) + "\n"
-                yield json.dumps(terminal[0], ensure_ascii=False) + "\n"
-            finally:
-                disconnected.set()
-
-        return StreamingResponse(body(), media_type="application/x-ndjson",
-            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+        from apps.api.authoring_stream_response import authoring_stream_response
+        return authoring_stream_response(svc=svc, stream_slots=stream_slots,
+            operation=lambda: execute(project_id, AgentPermissionLevel.READ_GENERATE,
+                lambda: envelope(svc.turn(project_id=project_id, session_id=session_id,
+                    **request.model_dump(exclude={"reasoning_effort", "expected_profile_id", "expected_model"})))))
 
     @app.post(base + "/{session_id}/recover")
     def recover(project_id: str, session_id: str, request: AuthoringVersionRequest):
@@ -791,3 +737,13 @@ def register_authoring_session_routes(app, *, graph, settings, proposals, drafts
                 expected_version=request.expected_version, draft_pin=pin.model_dump(mode="json"),
                 max_steps=request.max_steps, card_id=request.card_id, card_version=request.card_version))
         return execute(project_id, AgentPermissionLevel.READ_GENERATE, operation)
+
+    from apps.api.standalone_conversation_routes import register_standalone_conversation_routes
+    register_standalone_conversation_routes(app, service=service, envelope=envelope,
+        author_context=author_context, require_permission=require_permission, stream_slots=stream_slots,
+        prepare_title_generator=prepare_title_generator)
+
+    from apps.api.conversation_link import register_conversation_link
+    from storygraph.services.authoring import STANDALONE_SCOPE
+    register_conversation_link(app, store=store, standalone_scope=STANDALONE_SCOPE,
+        require_permission=require_permission, project_language=scope)

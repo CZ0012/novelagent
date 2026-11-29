@@ -395,3 +395,5 @@ For structured Main/Writer operations, test the actual Responses JSON input and 
 ## SG-040 live turns
 
 Verify that real upstream chunks reach the composer before terminal completion without a second Main call. Distinguish input processing, observed thinking signals and generation. Apply effort overrides only to the current Main runtime snapshot.
+
+For 0.4.2 work folders, coordinate directory capabilities in the native host, metadata-only project discovery in Main, and explicit author review in the UI. Report local testing, public channel checks and installation separately.

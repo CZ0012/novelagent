@@ -70,7 +70,7 @@ export async function readAuthoringProposal(base: string, project: string, sessi
 export async function updateAuthoringSources(base: string, project: string, sessionId: string, expectedVersion: number, sourceIds: string[], outlineIds: string[]) { return postAuthoringSession(base, project, sessionId, "/sources", { expected_version: expectedVersion, source_document_ids: sourceIds, outline_proposal_ids: outlineIds }); }
 
 
-export type AuthoringNavigation = { writer_choice?: WriterChoice | null; target: "conversation" | "design" | "checks" | "manuscript" | "sources" | "graph" | "settings" | "planning" | "proposals" | "writer" | "continuity"; scene_id?: string; chapter_id?: string };
+export type AuthoringNavigation = { writer_choice?: WriterChoice | null; target: "work_folder" | "conversation" | "design" | "checks" | "manuscript" | "sources" | "graph" | "settings" | "planning" | "proposals" | "writer" | "continuity"; scene_id?: string; chapter_id?: string };
 export function authoringToolNavigation(content: string): AuthoringNavigation | null {
   try {
     const trace = JSON.parse(content);
@@ -84,7 +84,7 @@ export function authoringToolNavigation(content: string): AuthoringNavigation | 
       && (requested === "writer" || requested === "continuity")
       && target.target === "manuscript" && target.scene_id === undefined;
     if (!openTarget && !selectScene) return null;
-    if (!["conversation", "design", "checks", "manuscript", "sources", "graph", "settings", "planning", "proposals", "writer", "continuity"].includes(String(target.target))) return null;
+    if (!["work_folder", "conversation", "design", "checks", "manuscript", "sources", "graph", "settings", "planning", "proposals", "writer", "continuity"].includes(String(target.target))) return null;
     if ((target.scene_id !== undefined && typeof target.scene_id !== "string") || (target.chapter_id !== undefined && typeof target.chapter_id !== "string")) return null;
     return { target: target.target as AuthoringNavigation["target"], ...(target.scene_id ? { scene_id: target.scene_id as string } : {}), ...(target.chapter_id ? { chapter_id: target.chapter_id as string } : {}) };
   } catch { return null; }

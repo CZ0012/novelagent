@@ -35,7 +35,7 @@ The desktop hosts the same bilingual author workflow and preset APIs as the brow
 
 ## Current Status
 
-Windows x64 用户可从应用内检查更新，或下载 [v0.4.1 安装器](https://github.com/CZ0012/novelagent/releases/tag/v0.4.1)。
+Windows x64 用户可从应用内检查更新，或下载 [v0.4.2 安装器](https://github.com/CZ0012/novelagent/releases/tag/v0.4.2)。
 此版本包含正文下方的主 Agent、进程内 MCP 和六项内置创作 Skills。早期候选版的真实作者协作试用覆盖了
 两张场景卡、一份 659 字符已保存正文、精确引文回查及认知变更后的重新复核。
 范围、限制和本地证据见 [0.3.0 验收记录](../../docs/acceptance-0.3.0.md)。
@@ -59,7 +59,7 @@ UTF-16 原文引文，只提出有证据的读者呈现/人物获知待审记录
 
 The desktop shell is a buildable source-level Tauri project. It includes npm scripts, a Rust crate, Tauri capabilities, a sci-fi Windows icon, hidden backend sidecar packaging, backend process commands, system-tray lifecycle handling, Tauri signed-updater configuration, and NSIS bundle configuration.
 
-The [v0.4.1 release](https://github.com/CZ0012/novelagent/releases/tag/v0.4.1) distributes the Windows x64 installer, matching Tauri updater signature and `latest.json`. The updater verifies its own signature. Windows Authenticode signing is a separate process. For the previously tested installation and backend upgrade from 0.1.16 to 0.2.0, see the [0.2.0 acceptance record](../../docs/acceptance-0.2.0.md).
+The [v0.4.2 release](https://github.com/CZ0012/novelagent/releases/tag/v0.4.2) distributes the Windows x64 installer, matching Tauri updater signature and `latest.json`. The updater verifies its own signature. Windows Authenticode signing is a separate process. For the previously tested installation and backend upgrade from 0.1.16 to 0.2.0, see the [0.2.0 acceptance record](../../docs/acceptance-0.2.0.md).
 
 ## 中文优先与本地化入口
 
@@ -72,7 +72,7 @@ Use the project through one of these surfaces:
 - CLI workspace for persistent command-line authoring.
 - FastAPI + React/Vite workbench for browser-based local authoring.
 - Tauri desktop app for direct local use after a source build.
-- Published signed release channel for end users, with the v0.4.1 GitHub Release providing `latest.json`, the installer and its updater signature.
+- Published signed release channel for end users, with the v0.4.2 GitHub Release providing `latest.json`, the installer and its updater signature.
 
 GitHub Release is only the software publishing and update-delivery channel. It is not a sync mechanism for local story workspaces, Source Store documents, canon, drafts, project settings, or review state.
 
@@ -371,6 +371,6 @@ Windows 桌面设置先显示「模型连接」。选定模型后点「保存并
 
 0.4.1 修复了主 Agent 使用 ChatGPT 套餐时可能在首条消息遇到的结构化请求错误。用户可以在「设置 → 版本与更新」升级；已有模型连接与会话可以继续使用，历史失败不会自动重发。
 
-### 主 Agent 本地开发预览
+### 0.4.2 主 Agent 与作品文件夹
 
-源码工作台的主 Agent 输入区支持逐段回复、工具状态和受支持模型的思考强度选择。检测到实际思考事件时显示「正在思考」；账号及模型提供的可调档位可能不同。当前安装版与公开更新渠道沿用 0.4.1，这部分修改留待后续 0.4.2。调试时可以在隔离工作区使用本机 API + Web 或重新构建源码桌面。
+源码工作台的主 Agent 输入区支持逐段回复、工具状态和受支持模型的思考强度选择。检测到实际思考事件时显示「正在思考」；账号及模型提供的可调档位可能不同。流式和历史回复支持加粗。点侧栏的「新聊天」可以直接聊灵感，点作品内的新对话入口会自动归到这本书。独立聊天中可点「关联到作品」，带着整段历史继续。可从主 Agent 打开作品文件夹，核对分类后将所选文件保存为项目资料。桌面记住项目的目录并按内容摘要比较文件。分类可由作者修正，原文件可继续在 Word 中编辑。浏览器可在资料页使用手动导入。

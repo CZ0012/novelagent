@@ -363,3 +363,6 @@ Preserve the finite json_mode_input_required category and the independent Respon
 ## SG-040 live turns
 
 Keep the normal turn endpoint compatible. The optional NDJSON endpoint shares its budgets and authoritative result. Use only documented finite event types and same-route supported effort options.
+
+Keep Main project_overview, exact text grants and work_folder navigation distinct. Folder review is versioned by project and binding; native handles, absolute paths and unimported text stay outside Main context. Explicit excerpt classification has its own optional author action.
+Standalone chats have no Graph project, project text grants or shared project notebook. Preserve every original message and the session ID when the author explicitly links the chat to a real book.

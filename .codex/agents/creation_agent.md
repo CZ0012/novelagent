@@ -384,3 +384,5 @@ JSON-object mode in the Responses adapters requires a JSON marker in the input a
 ## SG-040 live turns
 
 Supply protocol-specific incremental text callbacks and finite activity signals. Preserve disabled reasoning, plain text and provider defaults. Do not publish internal command JSON, reasoning content or private tool arguments.
+
+Bind only author-selected directories to the matching backend, workspace and project. Guard relative reads with file identity and byte limits. Source import and reviewed classification are independent of Draft and graph writes.

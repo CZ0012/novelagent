@@ -1,6 +1,6 @@
 # StoryGraph Agent
 
-<a href="#user-content-readme-zh"><kbd>　简体中文　</kbd></a>　<a href="#user-content-readme-en"><kbd>　English　</kbd></a>　·　<a href="https://github.com/CZ0012/novelagent/releases/tag/v0.4.1">Windows v0.4.1</a>
+<a href="#user-content-readme-zh"><kbd>　简体中文　</kbd></a>　<a href="#user-content-readme-en"><kbd>　English　</kbd></a>　·　<a href="https://github.com/CZ0012/novelagent/releases/tag/v0.4.2">Windows v0.4.2</a>
 
 <details name="readme-language" open>
 <summary><strong>中文 · 点击展开 / 切换语言</strong></summary>
@@ -14,9 +14,9 @@
 
 StoryGraph Agent 是中文优先的本地小说写作工作台：**上方读写作品，下方与常驻主 Agent 对话**。主 Agent 把灵感、素材和反馈组织成待审设计，再协助规划、写作、修订与连续性检查。结构化图谱保存正典，草稿和推测保持隔离，作者决定什么进入作品与正典。
 
-**Windows v0.4.1**：[下载与发布说明](https://github.com/CZ0012/novelagent/releases/tag/v0.4.1) · [最新发布](https://github.com/CZ0012/novelagent/releases/latest)。桌面版在 **设置 → 版本与更新** 检查和安装签名更新；浏览器版提供安装器下载入口。安装器、`setup.exe.sig` 和 `latest.json` 构成 Windows updater 通道。Tauri 更新签名与 Windows Authenticode 签名不同；本项目尚未提供后者。更新困难时参阅[Windows 更新恢复](docs/windows-update-recovery.md)。
+**Windows v0.4.2**：[下载与发布说明](https://github.com/CZ0012/novelagent/releases/tag/v0.4.2) · [最新发布](https://github.com/CZ0012/novelagent/releases/latest)。桌面版在 **设置 → 版本与更新** 检查和安装签名更新；浏览器版提供安装器下载入口。安装器、`setup.exe.sig` 和 `latest.json` 构成 Windows updater 通道。Tauri 更新签名与 Windows Authenticode 签名不同；本项目尚未提供后者。更新困难时参阅[Windows 更新恢复](docs/windows-update-recovery.md)。
 
-0.4.1 修复了 ChatGPT 套餐主 Agent 在第一句触发 JSON 格式校验失败的问题。[验收记录](docs/acceptance-0.4.1.md)
+点「新聊天」即可独立聊天，也可以在一本书下单独开新会话。独立对话可关联到作品，并带上完整历史。主 Agent 可以介绍当前作品、资料目录和可读范围，并给出打开资料或作品文件夹的入口。Windows 桌面支持从已有文稿目录开始，核对正文、设定、旧稿及待判断文件，再将选中的文稿导入项目。下次打开作品时可以查看文件变化。[0.4.2 验收记录](docs/acceptance-0.4.2.md)
 
 ### 回到写作现场
 
@@ -26,7 +26,7 @@ StoryGraph Agent 是中文优先的本地小说写作工作台：**上方读写�
 
 ### 本地开发中的实时对话
 
-输入框旁的「思考强度」按当前主 Agent 连接和模型列出可用档位。工作台会显示处理状态、服务商发出的思考信号、正在使用的工具及逐段到达的答复。断线后可刷新查看已保存的会话。此改动在本地开发分支上等待并入 0.4.2，当前签名发布仍是 0.4.1。
+输入框旁的「思考强度」按当前主 Agent 连接和模型列出可用档位。工作台会显示处理状态、服务商发出的思考信号、正在使用的工具及逐段到达的答复。断线后可刷新查看已保存的会话。流式和历史回复均支持加粗显示。
 
 ### 从灵感到已审草稿
 
@@ -120,9 +120,9 @@ Graph Store 是正典真相源。生成正文、摘要、导入文档和模型�
 
 StoryGraph Agent is a Chinese-first local fiction workbench: **read and write above, talk to the persistent Main Agent below**. The Main Agent turns ideas, selected materials and feedback into reviewable designs, then helps with planning, prose, revision and continuity checks. A structured graph holds canon; drafts and hypotheses stay separate, and the author decides what enters the manuscript and canon.
 
-**Windows v0.4.1**: [Downloads and release notes](https://github.com/CZ0012/novelagent/releases/tag/v0.4.1) · [Latest release](https://github.com/CZ0012/novelagent/releases/latest). In the desktop app, use **Settings → Version & Updates** to check and install signed updates; browsers offer an installer download. The installer, `setup.exe.sig` and `latest.json` form the Windows updater channel. Tauri updater signing is separate from Windows Authenticode signing; the latter is not provided. See [Windows update recovery](docs/windows-update-recovery.md) if an update fails.
+**Windows v0.4.2**: [Downloads and release notes](https://github.com/CZ0012/novelagent/releases/tag/v0.4.2) · [Latest release](https://github.com/CZ0012/novelagent/releases/latest). In the desktop app, use **Settings → Version & Updates** to check and install signed updates; browsers offer an installer download. The installer, `setup.exe.sig` and `latest.json` form the Windows updater channel. Tauri updater signing is separate from Windows Authenticode signing; the latter is not provided. See [Windows update recovery](docs/windows-update-recovery.md) if an update fails.
 
-Version 0.4.1 fixes a Responses JSON-mode input error that could stop the Main Agent on the first message. [Verification](docs/acceptance-0.4.1.md)
+Start a standalone conversation or open a new chat under a particular book. Link an independent chat to a book to bring over its entire history. Ask the Main Agent what is in the project and which text it can read. On Windows, open a work folder from chat, review suggested manuscript, setting and older-draft files, then import your selection. Reopen the project to check for file changes. [0.4.2 verification](docs/acceptance-0.4.2.md)
 
 ### Resume your writing desk
 
@@ -132,7 +132,7 @@ Open the project notebook to edit instructions and see the preferences, decision
 
 ### Live conversation in local development
 
-The Main Agent composer offers effort levels for the selected connection and model. Processing, upstream thinking signals, tool activity and incremental replies appear as the turn progresses. Refresh a disconnected turn to read its saved outcome. These local changes are queued for 0.4.2. The published desktop release is 0.4.1.
+The Main Agent composer offers effort levels for the selected connection and model. Processing, upstream thinking signals, tool activity and incremental replies appear as the turn progresses. Refresh a disconnected turn to read its saved outcome. Live replies and saved history support bold emphasis.
 
 ### From idea to reviewed draft
 

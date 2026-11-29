@@ -240,3 +240,28 @@ def _source(
         created_at="2026-08-09T00:00:00Z",
         updated_at="2026-08-09T00:00:00Z",
     )
+
+
+def test_authoring_metadata_page_never_deserializes_source_prose_and_pages_safely(tmp_path, monkeypatch):
+    store = SQLiteSourceDocumentStore(tmp_path / "sources.sqlite")
+    for index in range(3):
+        source = _source(f"source_{index}", relative_path=f"PRIVATE_DIRECTORY/{index}.md")
+        source = source.model_copy(update={"title": "有用的框架标题" if index == 0 else "PRIVATE_DIRECTORY/secret.md"})
+        store.create_or_get(source)
+    store.create_or_get(_source("foreign", project_id="other", relative_path="foreign.md"))
+    # Deserializing any complete SourceDocument would load its private body and
+    # must fail this metadata-only API. Trace also rejects whole-payload SELECTs.
+    monkeypatch.setattr(SourceDocument, "model_validate_json", lambda *_a, **_k: pytest.fail("full source loaded"))
+    statements = []
+    store._connection.set_trace_callback(statements.append)
+    first = store.authoring_metadata_page(project_id="project_alpha", limit=1)
+    second = store.authoring_metadata_page(project_id="project_alpha", offset=1, limit=1)
+    assert first["total_count"] == 3 and first["more"] and first["next_offset"] == 1
+    assert first["entries"][0]["title"] == "有用的框架标题"
+    assert second["entries"][0]["title"] == "1.md"
+    assert "PRIVATE_DIRECTORY" not in str(first) + str(second)
+    assert "foreign" not in str(first) + str(second)
+    assert all("SELECT payload_json" not in sql and "$.extracted_text" not in sql for sql in statements)
+    matched = store.authoring_metadata_page(project_id="project_alpha", query="框架")
+    assert len(matched["entries"]) == 1
+    assert store.authoring_metadata_page(project_id="project_alpha", query="PRIVATE_DIRECTORY")["total_count"] == 0

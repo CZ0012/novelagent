@@ -24,6 +24,10 @@ class SQLiteAuthoringStore:
                 "payload TEXT NOT NULL, PRIMARY KEY(project_id,id,version))"
             )
             self._connection.execute("CREATE TABLE IF NOT EXISTS authoring_blobs (sha256 TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+            self._connection.execute(
+                "CREATE TABLE IF NOT EXISTS authoring_conversation_links "
+                "(session_id TEXT PRIMARY KEY, prior_scope TEXT NOT NULL, project_id TEXT NOT NULL)"
+            )
 
     def _blob(self, value):
         payload = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -126,6 +130,11 @@ class SQLiteAuthoringStore:
                     (project_id, session_id),
                 ).fetchone()
                 current = row[0] or 0
+                if current == 0 and self._connection.execute(
+                    "SELECT 1 FROM authoring_conversation_links WHERE session_id=? AND prior_scope=?",
+                    (session_id, project_id),
+                ).fetchone():
+                    raise ContractError("authoring_conversation_linked")
                 if current != expected_version or payload["version"] != expected_version + 1:
                     raise ContractError("authoring_stale_version")
                 previous = self.get(project_id, session_id, full=True) if current else {"messages": [], "proposals": []}

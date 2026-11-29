@@ -368,3 +368,5 @@ Distinguish HTTP stream admission from terminal success and verify the actual Ma
 ## SG-040 live turns
 
 Review safe progress projection from finish.args.message, surrogate decoding, resets, slow and lost observers, and stale profile/model pins. A preview never becomes canon or stored message evidence before canonical acceptance.
+
+Review the existing-manuscript path from chat to folder selection, reversible classification, actual import and returning to the same work. Separate applied results from suggestions and missing files from an incomplete scan.

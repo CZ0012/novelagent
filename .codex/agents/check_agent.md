@@ -376,3 +376,6 @@ Exercise JSON-mode admission before output parsing, including Main tool history 
 ## SG-040 live turns
 
 Use gated synthetic providers and isolated UI tests to observe text and tool activity before completion. Verify disconnect persistence, unsupported effort preflight, no re-dispatch, and child/Writer isolation.
+
+Check project inventory against allowed public metadata, source pin scope, folder selection cancellation, restart, changed or missing files, and safe recovery from partial imports. Verify release assets with a synthetic workspace.
+Verify independent chat on an empty installation, two separate book chats, complete-history linking across a restart, and no implicit project or cross-scope model access.

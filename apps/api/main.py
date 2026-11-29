@@ -570,7 +570,7 @@ def create_app(settings: StoryGraphSettings | None = None) -> FastAPI:
             if cleanup is not None:
                 cleanup()
 
-    app = FastAPI(title="StoryGraph Agent", version="0.4.1", lifespan=lifespan)
+    app = FastAPI(title="StoryGraph Agent", version="0.4.2", lifespan=lifespan)
 
     @app.exception_handler(RequestValidationError)
     async def sanitized_request_validation_error(
@@ -729,6 +729,9 @@ def create_app(settings: StoryGraphSettings | None = None) -> FastAPI:
                     ),
                 },
             )
+
+    from apps.api.work_folder_routes import register_work_folder_routes
+    register_work_folder_routes(app, source_store, lambda pid: _ensure_project_exists(graph, pid), require_permission)
 
     def build_project_structure_draft(
         *,
@@ -3134,6 +3137,14 @@ def create_app(settings: StoryGraphSettings | None = None) -> FastAPI:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return fact.model_dump()
 
+    from apps.api.work_folder_assistance import register_work_folder_assistance
+
+    register_work_folder_assistance(
+        app, settings=settings, require_permission=require_permission,
+        require_llm=_require_llm_configured,
+        provider_factory=lambda runtime: create_llm_provider(runtime),
+        allowed_origins=allowed_origins,
+    )
     from apps.api.authoring_routes import register_authoring_routes
 
     register_authoring_routes(

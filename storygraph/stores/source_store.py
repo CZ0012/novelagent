@@ -37,6 +37,9 @@ class SourceStore(Protocol):
     ) -> list[SourceDocumentSummary]:
         raise NotImplementedError
 
+    def authoring_metadata_page(self, *, project_id: str, query: str = "", offset: int = 0, limit: int = 20) -> dict:
+        raise NotImplementedError
+
     def archive(self, *, project_id: str, source_id: str) -> SourceDocument:
         raise NotImplementedError
 
@@ -83,6 +86,15 @@ class SQLiteSourceDocumentStore(SourceStore):
                 CREATE INDEX IF NOT EXISTS idx_source_documents_project
                 ON source_documents(project_id, extraction_status, updated_at, id)
                 """
+            )
+            self._connection.execute(
+                "CREATE TABLE IF NOT EXISTS work_folder_entries (project_id TEXT NOT NULL, "
+                "binding_id TEXT NOT NULL, normalized_path TEXT NOT NULL, relative_path TEXT NOT NULL, "
+                "sha256 TEXT NOT NULL, category TEXT NOT NULL, included INTEGER NOT NULL, "
+                "PRIMARY KEY(project_id, normalized_path))"
+            )
+            self._connection.execute(
+                "CREATE INDEX IF NOT EXISTS work_folder_binding ON work_folder_entries(project_id,binding_id)"
             )
             self._connection.commit()
 
@@ -202,6 +214,53 @@ class SQLiteSourceDocumentStore(SourceStore):
             SourceDocument.model_validate_json(row["payload_json"]).to_summary()
             for row in rows
         ]
+
+    def authoring_metadata_page(self, *, project_id: str, query: str = "", offset: int = 0, limit: int = 20) -> dict:
+        """Bounded provider index: SQLite extracts metadata, never prose payloads.
+
+        The JSON blob is inspected inside SQLite; no extracted_text or complete
+        payload crosses the database boundary. Directory components stay in SQL.
+        """
+        if offset < 0 or not 1 <= limit <= 40 or len(query) > 2000:
+            raise ContractError("source_metadata_page_bounds")
+        cte = """
+            WITH metadata AS (
+              SELECT d.id, d.extraction_status AS status,
+                CASE WHEN e.sha256 = d.checksum_sha256 AND e.included THEN e.category END AS category,
+                CASE WHEN e.sha256 != d.checksum_sha256 THEN 'superseded'
+                     WHEN e.included=0 THEN 'excluded' END AS review_state,
+                json_extract(payload_json, '$.title') AS raw_title,
+                replace(d.relative_path, char(92), '/') AS path,
+                json_extract(payload_json, '$.language') AS language,
+                json_extract(payload_json, '$.character_count') AS character_count
+              FROM source_documents d LEFT JOIN work_folder_entries e
+                ON e.project_id=d.project_id AND e.normalized_path=d.normalized_path
+              WHERE d.project_id = ? AND extraction_status != 'archived'
+            ), safe AS (
+              SELECT id, status, language, character_count, category, review_state,
+                substr(path, length(rtrim(path, replace(path, '/', ''))) + 1, 200) AS filename,
+                CASE WHEN instr(raw_title, '/') = 0 AND instr(raw_title, char(92)) = 0
+                     AND instr(raw_title, ':') = 0 THEN substr(raw_title, 1, 160) ELSE '' END AS title
+              FROM metadata
+            )
+        """
+        where = " WHERE instr(lower(filename), lower(?)) > 0 OR instr(lower(title), lower(?)) > 0 OR instr(lower(id), lower(?)) > 0"
+        params = (project_id, query, query, query)
+        with self._lock:
+            total = self._connection.execute(cte + " SELECT count(*) FROM safe" + where, params).fetchone()[0]
+            rows = self._connection.execute(cte + " SELECT id,status,language,character_count,filename,title,category,review_state FROM safe" + where
+                + " ORDER BY filename COLLATE NOCASE, id LIMIT ? OFFSET ?", (*params, limit, offset)).fetchall()
+        def clean(value):
+            return "".join(c for c in (value or "") if c.isprintable()).strip()
+        entries = [{"kind": "source_document", "id": row["id"], "filename": clean(row["filename"]),
+                    **({"work_folder_category": row["category"]} if row["category"] else {}),
+                    **({"work_folder_state": row["review_state"]} if row["review_state"] else {}),
+                    "title": clean(row["title"]) or clean(row["filename"]), "language": row["language"],
+                    "status": row["status"], "character_count": row["character_count"], "text_selected": False}
+                   for row in rows]
+        return {"entries": entries, "total_count": total, "offset": offset, "returned_count": len(entries),
+                "more": offset + len(entries) < total,
+                "next_offset": offset + len(entries) if offset + len(entries) < total else None}
 
     def archive(self, *, project_id: str, source_id: str) -> SourceDocument:
         with self._lock:
