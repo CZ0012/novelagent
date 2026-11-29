@@ -1,7 +1,9 @@
 import { IndependentChat, IndependentConversations } from "./IndependentChat";
 import { independentChatText } from "./independentChatText";
-import { WorkFolderPanel } from "./WorkFolderPanel";
+import { WorkFolderPanel, type FolderImportResult } from "./WorkFolderPanel";
+import { WorkFolderSplit } from "./WorkFolderSplit";
 import { workFolderText } from "./workFolderText";
+import { sourceLibraryDisplayPath, sourceLibraryFolders } from "./sourceLibraryPaths";
 import { AssistantReply } from "./AssistantReply";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -128,7 +130,6 @@ import {
   type SourcePaneLayout,
   clampSourcePaneLayout,
   readSourcePaneLayout,
-  resetSourcePaneLayoutDimension,
   separatorKeyboardValue,
   sourcePaneBounds,
   writeSourcePaneLayout
@@ -603,6 +604,9 @@ export default function App() {
   const [desktopBackendChecked, setDesktopBackendChecked] = useState(() => !isDesktopRuntime());
   const [sourceDocuments, setSourceDocuments] = useState<SourceDocumentSummary[]>([]);
   const [selectedSourceDocumentId, setSelectedSourceDocumentId] = useState<string | null>(null);
+  const pendingFolderSelection = useRef<{
+    apiBase: string; projectId: string; result: FolderImportResult;
+  } | null>(null);
   const [selectedSourceDocument, setSelectedSourceDocument] = useState<SourceDocument | null>(null);
   const [sourceDetailLoading, setSourceDetailLoading] = useState(false);
   const [sourceDetailRevision, setSourceDetailRevision] = useState(0);
@@ -696,50 +700,57 @@ export default function App() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const media = window.matchMedia(`(max-width: ${SOURCE_PANE_STACK_BREAKPOINT_PX}px)`);
+    const panel = libraryPanelRef.current;
+    const grid = libraryGridRef.current;
+    const host = panel?.closest<HTMLElement>(".main-agent-manuscript");
+    if (!panel || !grid || !host) return;
     const recompute = () => {
-      const stacked = media.matches;
+      const stacked = grid.clientWidth < SOURCE_PANE_STACK_BREAKPOINT_PX;
       setSourcePaneStacked(stacked);
-      if (stacked || !libraryPanelRef.current || !libraryGridRef.current) return;
+      // Content coordinates do not change when the manuscript scrolls.
+      const panelOffset = panel.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop;
+      const bottomPadding = parseFloat(window.getComputedStyle(host).paddingBottom) || 0;
       const bounds = sourcePaneBounds({
         viewportHeight: window.innerHeight,
-        panelTop: libraryPanelRef.current.getBoundingClientRect().top,
-        containerWidth: libraryGridRef.current.clientWidth
+        panelTop: 0,
+        containerHeight: host.clientHeight - panelOffset - bottomPadding,
+        containerWidth: grid.clientWidth
       });
-      setSourcePaneBoundsState(bounds);
+      setSourcePaneBoundsState(current => JSON.stringify(current) === JSON.stringify(bounds) ? current : bounds);
     };
     recompute();
     window.addEventListener("resize", recompute);
-    media.addEventListener("change", recompute);
+    window.visualViewport?.addEventListener("resize", recompute);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(recompute);
-    if (libraryGridRef.current) observer?.observe(libraryGridRef.current);
+    observer?.observe(host);
+    Array.from(host.children).forEach(child => observer?.observe(child));
     return () => {
       window.removeEventListener("resize", recompute);
-      media.removeEventListener("change", recompute);
+      window.visualViewport?.removeEventListener("resize", recompute);
       observer?.disconnect();
     };
-  }, [workspaceTab]);
+  }, [apiBase, projectId, workspaceTab]);
 
   const changeSourcePaneDimension = useCallback(
-    (dimension: keyof SourcePaneLayout, value: number, commit: boolean) => {
+    (dimension: "panelHeight" | "treeWidth", value: number, commit: boolean) => {
       setSourcePaneLayout((current) => {
-        const next = clampSourcePaneLayout({ ...current, [dimension]: value }, sourcePaneBoundsState);
+        const next = { ...current, [dimension]: value, ...(dimension === "panelHeight" ? { autoHeight: false } : {}) };
         if (commit) persistSourcePaneLayout(next);
         return next;
       });
     },
-    [sourcePaneBoundsState]
+    []
   );
 
   const resetSourcePaneDimension = useCallback(
-    (dimension: keyof SourcePaneLayout) => {
+    (dimension: "panelHeight" | "treeWidth") => {
       setSourcePaneLayout((current) => {
-        const next = resetSourcePaneLayoutDimension(current, dimension, sourcePaneBoundsState);
+        const next = { ...current, [dimension]: DEFAULT_SOURCE_PANE_LAYOUT[dimension], ...(dimension === "panelHeight" ? { autoHeight: true } : {}) };
         persistSourcePaneLayout(next);
         return next;
       });
     },
-    [sourcePaneBoundsState]
+    []
   );
 
   const selectedProject = useMemo(
@@ -777,6 +788,14 @@ export default function App() {
     () => sourceDocuments.find((document) => document.id === selectedSourceDocumentId) ?? null,
     [selectedSourceDocumentId, sourceDocuments]
   );
+  useEffect(() => {
+    if (!selectedSourceSummary) return;
+    setExpandedLibraryPaths((current) => {
+      const paths = getAncestorFolderPaths(selectedSourceSummary.relative_path);
+      if (paths.every((path) => current.has(path))) return current;
+      return new Set([...current, ...paths]);
+    });
+  }, [selectedSourceSummary?.id, selectedSourceSummary?.relative_path]);
   const selectedProposal = useMemo(
     () => proposals.find((proposal) => proposal.id === selectedProposalId) ?? (
       selectedProposalStableRef.current?.id === selectedProposalId
@@ -974,9 +993,17 @@ export default function App() {
       setSelectedAgentSourceIds((current) =>
         new Set(Array.from(current).filter((sourceId) => readyIds.has(sourceId)))
       );
-      setSelectedSourceDocumentId((current) =>
-        current && payload.sources.some((document) => document.id === current) ? current : null
-      );
+      const pending = pendingFolderSelection.current;
+      let importedId: string | undefined;
+      if (pending?.apiBase === requestApiBase && pending.projectId === targetProjectId) {
+        const { sourceId, selectedFile } = pending.result;
+        importedId = (sourceId && readyIds.has(sourceId)) ? sourceId : payload.sources.find(source =>
+          source.extraction_status === "ready" && selectedFile?.path === source.relative_path &&
+          selectedFile.sha256 === source.checksum_sha256)?.id;
+        pendingFolderSelection.current = null;
+      }
+      setSelectedSourceDocumentId(current => importedId ??
+        (current && payload.sources.some(document => document.id === current) ? current : null));
       return payload.sources;
     },
     [apiBase, projectId]
@@ -1106,7 +1133,7 @@ export default function App() {
   }, []);
 
   const refreshWorkspace = useCallback(
-    async (preferredProjectId?: string, preferredSceneId?: string) => {
+    async (preferredProjectId?: string, preferredSceneId?: string, expectedProjectId?: string) => {
       setWorkspaceLoadError(false);
       let payload: { projects: ProjectOutline[] };
       try {
@@ -1115,7 +1142,9 @@ export default function App() {
         if (activeApiBaseRef.current === apiBase) { setWorkspaceLoadError(true); setWorkspaceLoaded(false); }
         throw error;
       }
-      if (activeApiBaseRef.current !== apiBase) return { projectId: activeProjectIdRef.current, sceneId: activeSceneIdRef.current };
+      if (activeApiBaseRef.current !== apiBase || (expectedProjectId !== undefined && expectedProjectId !== activeProjectIdRef.current)) {
+        return { projectId: activeProjectIdRef.current, sceneId: activeSceneIdRef.current };
+      }
       const nextProjects = payload.projects;
       setProjects(nextProjects);
       setWorkspaceLoaded(true);
@@ -3532,14 +3561,14 @@ export default function App() {
         </aside>
 
         <main className="editor editor-with-main-agent">
-          {projectId && <button type="button" className="work-folder-open" onClick={() => setWorkFolderOpen(value => !value)}>
+          {projectId && !workFolderOpen && <button type="button" className="work-folder-open" aria-expanded={false} aria-controls="work-folder-review" onClick={() => setWorkFolderOpen(true)}>
             {workFolderText(uiLocale).title}
             {workFolderSummary.busy ? ` · ${workFolderText(uiLocale).checking}` : workFolderSummary.failed
               ? ` · ${workFolderText(uiLocale).checkFailed}` : workFolderSummary.changes > 0
                 ? ` · ${workFolderText(uiLocale).summary(workFolderSummary.changes)}` : ""}
           </button>}
-          <div hidden={!workFolderOpen}>
-            {workspaceLoaded && !workspaceLoadError && <WorkFolderPanel
+          <WorkFolderSplit open={workFolderOpen} locale={uiLocale} panel={
+            workspaceLoaded && !workspaceLoadError && <WorkFolderPanel
               key={`work-folder:${apiBase}:${projectId}`}
               apiBase={apiBase} projectId={projectId} projectTitle={selectedProject?.title} locale={uiLocale}
               projectLanguage={selectedProject?.language ?? "zh-CN"}
@@ -3560,14 +3589,24 @@ export default function App() {
                 });
                 return result.project_id;
               }}
-              onImported={async id => {
-                if (activeApiBaseRef.current !== apiBase) return;
-                if (id !== projectId) { await refreshWorkspace(id); await refreshGraphPreview(id); }
-                else await refreshSources(id);
+              onImported={async (id, result) => {
+                if (activeApiBaseRef.current !== apiBase || activeProjectIdRef.current !== projectId) return;
+                if (result.failed) { await refreshSources(id); return; }
+                pendingFolderSelection.current = { apiBase, projectId: id, result };
+                if (id === projectId) {
+                  await refreshSources(id);
+                  if (activeProjectIdRef.current !== id || activeApiBaseRef.current !== apiBase) return;
+                } else {
+                  const next = await refreshWorkspace(id, undefined, projectId);
+                  if (next.projectId !== id || activeApiBaseRef.current !== apiBase) return;
+                }
                 setWorkspaceTab("sources");
+                setWorkFolderOpen(false);
+                setNotice(workFolderText(uiLocale).done(result.imported));
+                if (id !== projectId) await refreshGraphPreview(id);
               }}
-            />}
-          </div>
+            />
+          }>
 
           {!projectId ? <IndependentChat key={`independent:${apiBase}`} apiBase={apiBase} locale={uiLocale}
             bootstrapSessionId={bootstrapSessionId} displayedTitle={independentTitle?.apiBase === apiBase ? independentTitle : undefined}
@@ -3593,11 +3632,11 @@ export default function App() {
               setSessionNavigation({apiBase,projectId:target,nonce:Date.now(),sessionId:id});
               setSidebarView("sessions");setWorkspaceTab("write");
             }}
-          /> :           <MainAgentDock scopeKey={projectId ? JSON.stringify([apiBase, projectId]) : undefined} manuscript={<>
-          {hasWorkspace && <section className="scene-toolbar">
+          /> : <MainAgentDock scopeKey={projectId ? JSON.stringify([apiBase, projectId]) : undefined} manuscript={<>
+          {hasWorkspace && workspaceTab !== "sources" && <section className="scene-toolbar">
             <div>
               <h1>
-                {workspaceTab === "notebook" ? (uiText.shellDesk.notebook) : workspaceTab === "graph" ? uiText.graph.title : workspaceTab === "checks" ? uiText.authoring.dockChecks : workspaceTab === "authoring" ? uiText.authoring.design : workspaceTab === "planning" ? uiText.planning.title : workspaceTab === "sources" ? uiText.tabs.sources : workspaceTab === "proposals" ? uiText.tabs.proposals : workspaceTab === "workflow" ? uiText.tabs.workflow : readingChapter?.title || selectedScene?.title ||
+                {workspaceTab === "notebook" ? (uiText.shellDesk.notebook) : workspaceTab === "graph" ? uiText.graph.title : workspaceTab === "checks" ? uiText.authoring.dockChecks : workspaceTab === "authoring" ? uiText.authoring.design : workspaceTab === "planning" ? uiText.planning.title : workspaceTab === "proposals" ? uiText.tabs.proposals : workspaceTab === "workflow" ? uiText.tabs.workflow : readingChapter?.title || selectedScene?.title ||
                   (selectedProject?.title ?? uiText.navigation.welcomeTitle)}
               </h1>
               {workspaceTab === "write" && !readingChapter && selectedScene && <button className="scene-rename-trigger" type="button" disabled={!canReview || busy !== null} onClick={() => {
@@ -3646,7 +3685,7 @@ export default function App() {
 
           {versionCompatibility === "mismatch" && <div className="message error" role="alert"><AlertTriangle size={16} /><span>{uiText.navigation.backendVersionMismatch(APP_VERSION, backendVersion.version!)}</span></div>}
 
-          {(error || notice) && (
+          {(error || (notice && workspaceTab !== "sources")) && (
             <div className={`message ${error ? "error" : "notice"}`}>
               {error ? <AlertTriangle size={16} /> : <Check size={16} />}
               <div>
@@ -3708,12 +3747,10 @@ export default function App() {
           {workspaceTab === "sources" && (
           <section
             ref={libraryPanelRef}
-            className={`library-panel ${sourceImportProgress ? "has-import-progress" : ""}`}
+            className={`library-panel ${sourcePaneStacked ? "library-stacked" : ""} ${sourceImportProgress ? "has-import-progress" : ""}`}
             aria-label={uiText.library.ariaLabel}
             style={
-              sourcePaneStacked
-                ? undefined
-                : ({
+              ({
                     "--source-panel-height": `${effectiveSourcePaneLayout.panelHeight}px`,
                     "--source-tree-width": `${effectiveSourcePaneLayout.treeWidth}px`
                   } as React.CSSProperties)
@@ -3721,8 +3758,8 @@ export default function App() {
           >
             <div className="library-header">
               <div>
-                <span><Library size={15} /> {uiText.library.title}</span>
-                <small>{uiText.library.summary(sourceDocuments.length)}</small>
+                <h1><Library size={16} /> {uiText.library.title}</h1>
+                <small role="status">{uiText.library.summary(sourceDocuments.length)}{!error && notice && ` · ${notice}`}</small>
               </div>
               <div className="library-actions">
                 <label className={`import-button ${!projectId || !canGenerate || busy !== null ? "disabled" : ""}`}>
@@ -3837,7 +3874,6 @@ export default function App() {
                 summary={selectedSourceSummary}
               />
             </div>
-            {!sourcePaneStacked && (
               <PaneResizeHandle
                 ariaLabel={uiText.library.resizeHeightAria}
                 help={uiText.library.resizeHelp}
@@ -3850,7 +3886,6 @@ export default function App() {
                 orientation="horizontal"
                 value={effectiveSourcePaneLayout.panelHeight}
               />
-            )}
           </section>
           )}
 
@@ -4034,6 +4069,7 @@ export default function App() {
           </>}>
             <AuthoringStudio key={`authoring:${apiBase}:${projectId}`} apiBase={apiBase} projectId={projectId} projectLanguage={selectedProject?.language ?? ""} active={true} layout="dock" bootstrapSessionId={bootstrapSessionId} sessionNavigation={sessionNavigation?.apiBase === apiBase && sessionNavigation.projectId === projectId ? sessionNavigation : undefined} onActiveSessionChange={(id, version) => setActiveMainSession(current => current?.apiBase === apiBase && current.projectId === projectId && current.id === id && current.version === version ? current : { apiBase, projectId, id, version })} panelHost={authoringPanelHost} activePanel={workspaceTab === "authoring" ? "design" : workspaceTab === "checks" ? "checks" : "conversation"} onWriterContext={value => setSessionWriterChoice(current => { const next = value ? { apiBase, projectId, ...value } : null; return current?.apiBase === next?.apiBase && current?.projectId === next?.projectId && current?.sessionId === next?.sessionId && current?.choice?.fingerprint === next?.choice?.fingerprint ? current : next; })} onNavigate={navigateAuthoring} initialIdea={mainAgentInitialIdea?.apiBase === apiBase && mainAgentInitialIdea.projectId === projectId ? mainAgentInitialIdea.idea : undefined} draftSelection={!draftDirty && !draftLoading && draft?.project_id === projectId && draft.scene_id === sceneId && draftSelectionRange ? { ...draftSelectionRange, draftId: draft.id } : null} currentSceneId={readingChapter ? undefined : sceneId} currentChapterId={readingChapter?.id ?? selectedProject?.chapters.find(chapter => chapter.scenes.some(scene => scene.id === sceneId))?.id} onOpenSettings={() => setActiveTab("settings")} canReview={canReview} onStructureApplied={async id => { if (activeApiBaseRef.current !== apiBase || activeProjectIdRef.current !== projectId) return; requestProposalNavigation(uiText.authoring.title, () => { void runAction("authoring-structure-refresh", async () => { await refreshWorkspace(projectId, id); await refreshGraphPreview(projectId); setContextPack(null); }); }); }} canGenerate={canGenerate && projectLanguageReady} modelReady={taskConnectionReady(agentSettings, "discussion")} usingChatGPTPlan={resolvedTask(agentSettings, "discussion")?.auth_mode === "chatgpt_plan"} modelLabel={modelExecutionLabel(resolvedTask(agentSettings, "discussion"))} effortKey={JSON.stringify(resolvedTask(agentSettings, "discussion"))} sources={sourceDocuments} proposals={proposals} scenes={selectedProject?.chapters.flatMap(chapter => chapter.scenes) ?? []} names={graphPreview?.project_id === projectId ? Object.fromEntries(graphPreview.nodes.map(node => [node.id, node.label])) : {}} draft={draft} draftDirty={draftDirty || draftLoading} onHandoff={(id, savedDraft) => requestProposalNavigation(uiText.authoring.handoff, () => { setReadingChapterId(null); setChapterSelection(null); setAgentTarget("scene"); setSelectedAgentSourceIds(new Set()); setAgentDiscussionForm({ ...defaultAgentDiscussionForm, mode: savedDraft?.text.trim() ? "revise_scene" : "create_scene", instruction: savedDraft?.text.trim() ? uiText.authoring.revisionInstruction : uiText.authoring.handoffInstruction, includeLatestDraft: Boolean(savedDraft?.text.trim()) }); setSceneId(id); setWorkspaceTab("write"); setActiveTab("agent"); setContextPack(null); })} />
           </MainAgentDock>}
+          </WorkFolderSplit>
         </main>
 
         <aside className={`inspector ${activeTab === "settings" ? "inspector-settings" : ""}`} hidden={!inspectorOpen}>
@@ -6150,6 +6186,9 @@ function PaneResizeHandle({
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     dragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
     onChange(drag.lastValue, true);
   };
 
@@ -6176,6 +6215,7 @@ function PaneResizeHandle({
         onChange(next, true);
       }}
       onPointerCancel={finishDrag}
+      onLostPointerCapture={finishDrag}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();
@@ -6421,11 +6461,11 @@ function DocumentReader({
       : null;
 
   return (
-    <div className="document-reader">
+    <div className="document-reader" key={doc.id}>
       <div className="reader-head">
         <div>
           <strong>{doc.title}</strong>
-          <span>{doc.relative_path}</span>
+          <span title={doc.relative_path}>{sourceLibraryDisplayPath(doc.relative_path)}</span>
         </div>
         <div className="reader-tags">
           <span>{sourceMediaTypeLabel(doc.media_type)}</span>
@@ -6433,6 +6473,7 @@ function DocumentReader({
           <span>{formatStatus(doc.extraction_status)}</span>
         </div>
       </div>
+      <details className="source-reader-controls"><summary>{uiText.manuscript.sourceAdvanced}</summary>
       <details className="source-language-disclosure"><summary>{uiText.language.sourceLanguageLabel}: {formatSourceLanguage(doc.language)}</summary>
       <div className="source-language-editor">
         <label>
@@ -6567,6 +6608,7 @@ function DocumentReader({
           </div></details>
         </div>
       </div>
+      </details>
       {doc.extraction_status === "failed" ? (
         <div className="reader-error">
           <AlertTriangle size={17} />
@@ -6591,7 +6633,7 @@ function DocumentReader({
               </details>
             </div>
           )}
-          <div className="source-manuscript-selection"><strong>{uiText.manuscript.sourceOriginal}</strong><p>{uiText.manuscript.sourceHelp}</p><button type="button" disabled={!sourceSelection || !canSourceAdopt} title={!canAdoptSources ? uiText.sidebar.requireFullPermission : contentBridgeLanguageTitle ?? undefined} onClick={() => { if (sourceSelection) onSaveSelection(doc, sourceSelection); }}><FileText size={14} />{uiText.manuscript.useSource}</button>{contentBridgeLanguageTitle && <p className="proposal-inline-warning">{contentBridgeLanguageTitle}</p>}</div>
+          <div className="source-manuscript-selection" title={uiText.manuscript.sourceHelp}><strong>{uiText.manuscript.sourceOriginal}</strong><button type="button" disabled={!sourceSelection || !canSourceAdopt} title={!canAdoptSources ? uiText.sidebar.requireFullPermission : contentBridgeLanguageTitle ?? undefined} onClick={() => { if (sourceSelection) onSaveSelection(doc, sourceSelection); }}><FileText size={14} />{uiText.manuscript.useSource}</button>{contentBridgeLanguageTitle && <p className="proposal-inline-warning">{contentBridgeLanguageTitle}</p>}</div>
           <pre onMouseUp={(event) => setSourceSelection(selectedManuscriptRange(event.currentTarget, window.getSelection()))} onKeyUp={(event) => setSourceSelection(selectedManuscriptRange(event.currentTarget, window.getSelection()))}>{doc.extracted_text}</pre>
         </div>
       )}
@@ -7338,11 +7380,9 @@ function buildLibraryTree(documents: SourceDocumentSummary[]): LibraryTreeNode {
   };
 
   for (const document of documents) {
-    const parts = document.relative_path.split("/").filter(Boolean);
     let current = root;
 
-    parts.slice(0, -1).forEach((part, index) => {
-      const folderPath = `library/${parts.slice(0, index + 1).join("/")}`;
+    sourceLibraryFolders(document.relative_path).forEach(({ name: part, path: folderPath }) => {
       let folder = current.children.find(
         (child) => child.type === "folder" && child.path === folderPath
       );
@@ -7382,12 +7422,7 @@ function sortLibraryNode(node: LibraryTreeNode) {
 }
 
 function getAncestorFolderPaths(path: string): string[] {
-  const parts = path.split("/").filter(Boolean);
-  const ancestors = ["library"];
-  for (let index = 0; index < parts.length - 1; index += 1) {
-    ancestors.push(`library/${parts.slice(0, index + 1).join("/")}`);
-  }
-  return ancestors;
+  return ["library", ...sourceLibraryFolders(path).map((folder) => folder.path)];
 }
 
 function getImportPath(file: File): string {

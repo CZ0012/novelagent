@@ -2,26 +2,25 @@ import { EffortSelector, LiveTurnView, useDiscussionEffort } from "./MainAgentLi
 import { reduceLiveTurn, followsLiveOutput, type LiveTurn, type TurnEvent } from "./authoringStream";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { APP_LOCALE, uiText } from "./localization";
-import { clampMainAgentShare, DEFAULT_MAIN_AGENT_SHARE, mainAgentKeyboardShare, readMainAgentShare, writeMainAgentShare } from "./mainAgentLayout";
+import { DEFAULT_MAIN_AGENT_SHARE, readMainAgentShare, writeMainAgentShare } from "./mainAgentLayout";
+import { WorkbenchDivider } from "./WorkbenchDivider";
 
 export function MainAgentDock({ manuscript, children, scopeKey }: { manuscript: ReactNode; children: ReactNode; scopeKey?: string }) {
-  const root = useRef<HTMLDivElement>(null);
   const readShare = () => { try { return readMainAgentShare(window.localStorage, scopeKey); } catch { return DEFAULT_MAIN_AGENT_SHARE; } };
   const [layout, setLayout] = useState(() => ({ scopeKey, share: readShare() }));
   const share = layout.scopeKey === scopeKey ? layout.share : readShare();
   useEffect(() => { setLayout({ scopeKey, share: readShare() }); }, [scopeKey]);
   const t = uiText.mainAgentDock;
-  function update(value: number) { const next = clampMainAgentShare(value); setLayout({ scopeKey, share: next }); try { writeMainAgentShare(window.localStorage, next, scopeKey); } catch { /* Storage may be unavailable. */ } }
-  return <div ref={root} className="main-agent-workbench" style={{ "--main-agent-share": `${share}fr`, "--manuscript-share": `${100 - share}fr` } as CSSProperties}>
+  function update(value: number, commit: boolean) {
+    setLayout({ scopeKey, share: value });
+    if (commit) {
+      try { writeMainAgentShare(window.localStorage, value, scopeKey); } catch { /* Optional preference. */ }
+    }
+  }
+  return <div className="main-agent-workbench" style={{ "--main-agent-share": `${share}fr`, "--manuscript-share": `${100 - share}fr` } as CSSProperties}>
     <div className="main-agent-manuscript">{manuscript}</div>
-    <div className="main-agent-resize" role="separator" aria-label={t.resize} aria-orientation="horizontal" aria-valuemin={28} aria-valuemax={72} aria-valuenow={share} aria-valuetext={`${t.resizeValue} ${share}%`} tabIndex={0}
-      title={t.resizeHelp}
-      onDoubleClick={() => update(DEFAULT_MAIN_AGENT_SHARE)}
-      onKeyDown={event => { const next = mainAgentKeyboardShare(event.key, share, event.shiftKey); if (next !== null) { event.preventDefault(); update(next); } }}
-      onPointerDown={event => { if (event.button !== 0) return; event.currentTarget.setPointerCapture(event.pointerId); event.preventDefault(); }}
-      onPointerMove={event => { if (!event.currentTarget.hasPointerCapture(event.pointerId)) return; const bounds = root.current?.getBoundingClientRect(); if (bounds?.height) update(100 * (bounds.bottom - event.clientY) / bounds.height); }}
-      onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
-    ><span /></div>
+    <WorkbenchDivider className="main-agent-resize" label={t.resize} valueLabel={t.resizeValue}
+      share={share} side="bottom" min={28} max={72} defaultShare={DEFAULT_MAIN_AGENT_SHARE} onChange={update} />
     <section className="main-agent-dock" aria-label={t.title}>{children}</section>
   </div>;
 }

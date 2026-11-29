@@ -1,0 +1,125 @@
+/* Shared by the browser and desktop shell. Keep real form elements and their
+   native keyboard, validation, picker and assistive technology behavior. */
+.workbench {
+  color-scheme: light;
+  --control-accent: #58643e;
+  --control-focus: #788650;
+  --control-link: #57633c;
+}
+
+.workbench a[href] {
+  color: var(--control-link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .2em;
+  overflow-wrap: anywhere;
+}
+.workbench a[href]:visited { color: #726044; }
+.workbench a[href]:hover { color: #394626; text-decoration-thickness: 2px; }
+.workbench a.primary[href] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #c8cfb6;
+  border-radius: 6px;
+  background: var(--teal-soft);
+  color: #465331;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.workbench :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]), select, textarea) {
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background-color: var(--panel);
+}
+.workbench input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]),
+.workbench select,
+.workbench textarea {
+  color: var(--ink);
+  caret-color: var(--control-accent);
+}
+.workbench input::placeholder,
+.workbench textarea::placeholder { color: #887e6e; opacity: 1; }
+
+.workbench select:not([multiple]):not([size]),
+.workbench select[size="1"] {
+  appearance: none;
+  background-color: var(--panel);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m2 2 4 4 4-4' fill='none' stroke='%23626d48' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 12px 8px;
+  padding-inline-end: 32px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.workbench select option { background: var(--panel); color: var(--ink); }
+.workbench input[type="search"] { appearance: none; border-radius: 6px; }
+.workbench .desk-search {
+  background: var(--panel);
+  color: #766e60;
+  border-color: var(--line-strong);
+}
+.workbench .desk-search input[type="search"] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.workbench .desk-search:focus-within {
+  outline: 2px solid var(--control-focus);
+  outline-offset: 2px;
+}
+
+.workbench input[type="checkbox"],
+.workbench input[type="radio"] {
+  accent-color: var(--control-accent);
+  inline-size: 16px;
+  block-size: 16px;
+  min-inline-size: 16px;
+  min-block-size: 16px;
+  flex: 0 0 16px;
+  margin: 2px 5px 2px 0;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.workbench input[type="checkbox"] {
+  appearance: none;
+  border: 1px solid #a69e8d;
+  border-radius: 4px;
+  background: var(--panel);
+}
+.workbench input[type="checkbox"]:checked {
+  border-color: var(--control-accent);
+  background: var(--control-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 8 3 3 5-6' fill='none' stroke='%23fffdf8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
+}
+.workbench input[type="checkbox"]:indeterminate {
+  border-color: var(--control-accent);
+  background: linear-gradient(var(--control-accent), var(--control-accent)) center / 8px 2px no-repeat var(--panel);
+}
+.workbench :is(button, input, select, textarea):disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}
+.workbench :is(a[href], button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--control-focus);
+  outline-offset: 3px;
+}
+.workbench .desk-search input[type="search"]:focus-visible { outline-offset: -2px; }
+
+/* The workbench has a paper palette even when the OS prefers dark mode.
+   Explicit light color-scheme keeps native menus and search affordances legible.
+   High contrast users retain system colors and native control shapes. */
+@media (forced-colors: active) {
+  .workbench a[href], .workbench a.primary[href] { color: LinkText; }
+  .workbench a[href]:visited { color: VisitedText; }
+  .workbench select:not([multiple]):not([size]), .workbench select[size="1"],
+  .workbench input[type="checkbox"] { appearance: auto; background-image: none; }
+  .workbench input[type="checkbox"]:checked,
+  .workbench input[type="checkbox"]:indeterminate { background: revert; }
+  .workbench :is(button, input, select, textarea):disabled { opacity: 1; color: GrayText; }
+  .workbench :is(a[href], button, input, select, textarea, summary, [tabindex]):focus-visible,
+  .workbench .desk-search:focus-within { outline-color: Highlight; }
+}

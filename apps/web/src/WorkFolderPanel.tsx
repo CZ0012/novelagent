@@ -48,10 +48,17 @@ export function boundedBrowserFiles(files: File[]): { files: File[]; skipped: nu
   return { files: accepted, skipped, limited };
 }
 
+export type FolderImportResult = {
+  imported: number;
+  failed: number;
+  sourceId?: string;
+  selectedFile?: { path: string; sha256: string };
+};
+
 export function WorkFolderPanel({ apiBase, projectId, projectTitle, canWrite, prepareImport, onImported, onCreate, onClose, onSummary, modelReady = false, modelLabel = "", projectLanguage = "zh-CN", canCreate = true, locale = APP_LOCALE }: {
   apiBase: string; projectId: string; projectTitle?: string; canWrite: boolean; modelReady?: boolean; modelLabel?: string; projectLanguage?: string; canCreate?: boolean; locale?: string;
   prepareImport: (file: File) => Promise<SourceDocumentImportRequest>;
-  onImported: (project: string) => Promise<void>;
+  onImported: (project: string, result: FolderImportResult) => Promise<void>;
   onCreate: (title: string, language: string) => Promise<string>;
   onClose: () => void;
   onSummary?: (value: { busy: boolean; changes: number; failed: boolean }) => void;
@@ -210,6 +217,7 @@ export function WorkFolderPanel({ apiBase, projectId, projectTitle, canWrite, pr
     const route = `/projects/${encodeURIComponent(target)}/work-folder/${scan.binding_id}`;
     let saved = desktop ? await apiGet<Manifest>(apiBase, route) : manifest;
     let imported = 0, failed = 0;
+    let sourceId: string | undefined;
     for (const row of rows) {
       if (!current(epoch)) return;
       if (!row.supported) continue;
@@ -230,6 +238,7 @@ export function WorkFolderPanel({ apiBase, projectId, projectTitle, canWrite, pr
           request.relative_path = `work-folder/${scan.binding_id}/${row.relative_path}`;
           const result = await apiPost<SourceDocumentImportResult>(apiBase, `/projects/${encodeURIComponent(target)}/sources`, request);
           if (result.document.extraction_status !== "ready") throw new Error("extraction");
+          sourceId ??= result.document.id;
           imported++;
         }
         const decision = { relative_path: row.relative_path, sha256: row.sha256, category: row.category, included: row.included };
@@ -243,11 +252,16 @@ export function WorkFolderPanel({ apiBase, projectId, projectTitle, canWrite, pr
     }
     if (!current(epoch)) return;
     setStatus(failed ? t.partial(imported, failed) : t.done(imported));
-    if (failed) { setError(t.retry); if (target === projectId) await onImported(target); }
-    else await onImported(target);
+    if (failed) setError(t.retry);
+    if (!failed || target === projectId) {
+      const first = rows.find(row => row.included && row.supported);
+      await onImported(target, { imported, failed, sourceId,
+        selectedFile: first && { path: `work-folder/${scan.binding_id}/${first.relative_path}`, sha256: first.sha256 } });
+    }
   }
   return <section className="work-folder-panel" aria-label={t.title}>
-    <header><h2>{t.title}</h2><button type="button" onClick={onClose} disabled={busy}>{t.close}</button></header>
+    <header><h2>{t.reviewPane}</h2><button type="button" onClick={onClose} aria-expanded="true" aria-controls="work-folder-review">{t.closeReview}</button></header>
+    <div className="work-folder-body">
     <p>{t.boundary}</p>
     {error && <p role="alert">{error}</p>}
     {status && <p role="status">{status}</p>}
@@ -298,7 +312,10 @@ export function WorkFolderPanel({ apiBase, projectId, projectTitle, canWrite, pr
         {judgment.sent && !judgment.rationale && <p>{t.judgeNoRetry}</p>}
       </section>}
       <p>{t.uncertain}</p>
-      <button type="button" className="primary" disabled={busy || !canWrite || (!canCreate && !attach) || !rows.length || (!attach && !title.trim()) || rows.some(row => row.included && row.category === "uncertain")} onClick={() => void run(confirm)}>{busy ? t.working : t.confirm}</button>
     </>}
+    </div>
+    {scan && <footer className="work-folder-footer">
+      <button type="button" className="primary" disabled={busy || !canWrite || (!canCreate && !attach) || !rows.length || (!attach && !title.trim()) || rows.some(row => row.included && row.category === "uncertain")} onClick={() => void run(confirm)}>{busy ? t.working : t.confirm}</button>
+    </footer>}
   </section>;
 }

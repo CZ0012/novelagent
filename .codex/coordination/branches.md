@@ -279,3 +279,4 @@ SG-039 uses codex/sg-039-main-json-input from cbd1fec. Main integrates the wire 
 SG-040 uses local codex/sg-040-main-live based on 89e4f3d. Provider, turn service, browser and independent QA ownership are disjoint. Root integrates locally. Public channel and installed versions stay 0.4.1; batch publication awaits further author issues.
 
 SG-041 uses codex/sg-040-main-live. Main owns the coordinated commit, fast-forward of main, v0.4.2 tag and signed software release. Test workspaces and credentials remain local.
+SG-042 uses codex/sg-042-workbench-layout based on cf5c1a6. Shared checkout, disjoint control/library/outer split ownership; local UI fixes only.

@@ -15,10 +15,11 @@ export function readMainAgentShare(storage: Pick<Storage, "getItem">, scopeKey?:
 export function writeMainAgentShare(storage: Pick<Storage, "setItem">, share: number, scopeKey?: string) {
   try { storage.setItem(scopeKey ? `${MAIN_AGENT_LAYOUT_KEY}:project:${scopeKey}` : MAIN_AGENT_LAYOUT_KEY, JSON.stringify({ version: 1, share: clampMainAgentShare(share) })); } catch { /* Layout works with storage disabled. */ }
 }
-export function mainAgentKeyboardShare(key: string, share: number, shift = false): number | null {
-  if (key === "Home") return 28;
-  if (key === "End") return 72;
-  if (key === "ArrowUp") return clampMainAgentShare(share + (shift ? 10 : 2));
-  if (key === "ArrowDown") return clampMainAgentShare(share - (shift ? 10 : 2));
+export function splitKeyboardShare(key: string, share: number, shift: boolean, side: "top" | "bottom", min: number, max: number): number | null {
+  if (key === "Home") return min;
+  if (key === "End") return max;
+  const step = (side === "top" ? 1 : -1) * (shift ? 10 : 2);
+  if (key === "ArrowUp") return Math.max(min, Math.min(max, share - step));
+  if (key === "ArrowDown") return Math.max(min, Math.min(max, share + step));
   return null;
 }

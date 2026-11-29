@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 import { activateLocale } from "./localization";
 import { MainAgentDock, MainAgentWelcome } from "./MainAgentDock";
-import { clampMainAgentShare, mainAgentKeyboardShare, readMainAgentShare, writeMainAgentShare } from "./mainAgentLayout";
+import { clampMainAgentShare, splitKeyboardShare, readMainAgentShare, writeMainAgentShare } from "./mainAgentLayout";
 
 beforeEach(async () => { await activateLocale("zh-CN"); });
 it("bounds saved proportions and tolerates corrupt, unavailable and old storage", () => {
@@ -16,12 +16,16 @@ it("bounds saved proportions and tolerates corrupt, unavailable and old storage"
   expect(clampMainAgentShare(Number.NaN)).toBe(48);
 });
 it("keyboard controls use the same bounded proportion as pointer resizing", () => {
+  const mainAgentKeyboardShare = (key: string, share: number, shift = false) =>
+    splitKeyboardShare(key, share, shift, "bottom", 28, 72);
   expect(mainAgentKeyboardShare("ArrowUp", 48)).toBe(50);
   expect(mainAgentKeyboardShare("ArrowDown", 48, true)).toBe(38);
   expect(mainAgentKeyboardShare("Home", 48)).toBe(28);
   expect(mainAgentKeyboardShare("End", 48)).toBe(72);
   expect(mainAgentKeyboardShare("ArrowUp", 72)).toBe(72);
   expect(mainAgentKeyboardShare("Enter", 48)).toBeNull();
+  expect(splitKeyboardShare("ArrowDown", 40, true, "top", 22, 60)).toBe(50);
+  expect(splitKeyboardShare("ArrowUp", 22, true, "top", 22, 60)).toBe(22);
 });
 it("renders a single accessible persistent dock and local project onboarding in each locale", async () => {
   for (const locale of ["zh-CN", "en-US"] as const) {

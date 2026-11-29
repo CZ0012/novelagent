@@ -28,6 +28,8 @@ StoryGraph Agent 是中文优先的本地小说写作工作台：**上方读写�
 
 输入框旁的「思考强度」按当前主 Agent 连接和模型列出可用档位。工作台会显示处理状态、服务商发出的思考信号、正在使用的工具及逐段到达的答复。断线后可刷新查看已保存的会话。流式和历史回复均支持加粗显示。
 
+本地开发版的文件核对清单在导入成功后自动收起，资料库随即打开一份已确认的文稿。拖动清单、阅读区或主 Agent 之间的分隔条可调整空间；双击恢复默认比例。
+
 ### 从灵感到已审草稿
 
 1. 在 Windows 模型设置中选 **Continue with ChatGPT**，在 OpenAI 官方页批准套餐使用，获取可用模型后，直接点 **保存并用于主 Agent**。只希望备用时选 **仅保存连接**。也可以继续使用 API Key 连接。套餐和 API 分别计量，ChatGPT 用量可在账号设置中管理。[官方用量说明](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites)
@@ -133,6 +135,8 @@ Open the project notebook to edit instructions and see the preferences, decision
 ### Live conversation in local development
 
 The Main Agent composer offers effort levels for the selected connection and model. Processing, upstream thinking signals, tool activity and incremental replies appear as the turn progresses. Refresh a disconnected turn to read its saved outcome. Live replies and saved history support bold emphasis.
+
+In the local development build, completing a folder import opens a reviewed document in the library and collapses the checklist. Drag the dividers to resize the review, reading and chat areas, or double-click a divider to restore its default.
 
 ### From idea to reviewed draft
 

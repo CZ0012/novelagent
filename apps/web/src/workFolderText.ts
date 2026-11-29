@@ -1,5 +1,8 @@
 export function workFolderText(locale: string) { return locale === "en-US" ? {
   title:"Open works folder",
+  resize:"Resize folder review and workspace",
+  reviewPane:"Folder review",
+  closeReview:"Close folder review",
   createPermission:"Creating a separate project requires full access; you can import into the current project.",
   judgePreview:"Preview for Main Agent judgment",
   judgeDisclosure:"Only this filename and exact excerpt below will be sent through the current Main Agent connection in one request. You can skip it; the result is advisory and remains excluded until you select it.",
@@ -45,6 +48,9 @@ export function workFolderText(locale: string) { return locale === "en-US" ? {
   reasons:{model:"Main Agent suggestion",archive:"Archive filename hint",setting:"Setting filename hint",chapter:"Chapter filename hint",excerpt:"Text hint",unknown:"Needs your review",reviewed:"Previously reviewed category"}
 } : {
   title:"打开作品文件夹",
+  resize:"调整文件核对清单与工作区的高度",
+  reviewPane:"文件核对清单",
+  closeReview:"收起文件核对清单",
   createPermission:"另建项目需要完整权限；当前权限可导入到已有项目。",
   judgePreview:"预览后请主 Agent 判断",
   judgeDisclosure:"只会通过当前主 Agent 连接发送文件名与下方这段原文，调用一次。你可以跳过；判断只是建议，仍需核对并勾选才会导入。",

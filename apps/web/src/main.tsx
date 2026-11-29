@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import "./workbench-controls.css";
 import { activateLocale, normalizeAppLocale, UI_LOCALE_STORAGE_KEY } from "./localization";
 
 const rootElement = document.getElementById("root") as HTMLElement;

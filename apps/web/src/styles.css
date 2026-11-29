@@ -634,7 +634,7 @@ h1 {
   border-radius: 8px;
   overflow: hidden;
   display: grid;
-  grid-template-rows: 44px minmax(0, 1fr) 10px;
+  grid-template-rows: minmax(54px, auto) minmax(0, 1fr) 10px;
 }
 
 .message > div,
@@ -683,7 +683,7 @@ h1 {
 }
 
 .library-panel.has-import-progress {
-  grid-template-rows: 44px auto minmax(0, 1fr) 10px;
+  grid-template-rows: minmax(54px, auto) auto minmax(0, 1fr) 10px;
 }
 
 .library-header {
@@ -812,6 +812,7 @@ h1 {
 }
 
 .library-grid {
+  min-width: 0;
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(200px, var(--source-tree-width, 300px)) 10px minmax(360px, 1fr);
@@ -872,6 +873,7 @@ h1 {
 
 .library-tree {
   padding: 8px;
+  min-width: 0;
 }
 
 .library-node {
@@ -883,8 +885,18 @@ h1 {
   grid-template-columns: 16px 18px minmax(0, 1fr) auto;
   justify-content: start;
   min-height: 32px;
+  height: auto;
+  flex-shrink: 0;
+  gap: 5px;
+  line-height: 1.5;
+  font-size: 13px;
   padding-right: 8px;
   color: #3c4744;
+}
+
+.library-node small {
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .library-node span {
@@ -3131,3 +3143,35 @@ body { min-width: 360px; }
 .chatgpt-signin { background: #fff; color: #171717; border: 1px solid #b6b6b6; border-radius: 999px; min-height: 40px; padding: 0 20px; font-weight: 600; }
 .chatgpt-usage { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .35rem; font-size: .8rem; }
 .chatgpt-welcome { border: 1px solid var(--border); border-radius: 8px; padding: .8rem; background: var(--panel); }
+
+/* Size the source split to its manuscript host, including on narrow desktop windows. */
+.library-panel {
+  height: var(--source-panel-height, 640px);
+  min-height: 80px;
+  grid-template-rows: minmax(54px, auto) minmax(0, 1fr) 10px;
+}
+.library-panel.has-import-progress { grid-template-rows: minmax(54px, auto) auto minmax(0, 1fr) 10px; }
+.library-panel .library-grid {
+  grid-template-columns: minmax(200px, var(--source-tree-width, 300px)) 10px minmax(360px, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.library-panel .library-tree-panel { max-height: none; border-right: 1px solid var(--line); }
+.library-panel .document-reader { min-height: 0; }
+.library-panel .pane-resize-handle { display: flex; }
+.library-panel .library-header, .library-panel .library-actions { flex-direction: row; align-items: center; }
+.library-panel .library-actions { width: auto; flex-wrap: wrap; }
+.library-panel.library-stacked .library-grid {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(64px, 28%) minmax(0, 1fr);
+}
+.library-panel.library-stacked .library-tree-panel { border-right: 0; border-bottom: 1px solid var(--line); }
+.library-panel.library-stacked .library-header { flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
+.library-panel.library-stacked .library-actions { gap: 6px; }
+.library-panel .source-manuscript-selection { position: static; }
+.library-panel .source-reader-controls > summary { cursor: pointer; padding: 5px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.library-panel .reader-head { min-height: 42px; padding: 5px 12px; }
+.library-panel .reader-head strong { font-size: 14px; }
+.library-panel .reader-head span { font-size: 11px; }
+.library-panel .source-manuscript-selection { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 5px 12px; }
+.library-panel .source-manuscript-selection p { flex-basis: 100%; margin: 0; }
+.library-panel .reader-content pre { padding: 12px 18px; }

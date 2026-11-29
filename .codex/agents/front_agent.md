@@ -375,3 +375,4 @@ Keep real public reply chunks visible while composing and after navigation. Repl
 
 Show the remembered work folder for its project. Stage a newly picked directory before choosing its destination. Compare reviewed decisions and file hashes on return, show partial failures, and keep source selection distinct from import. Preview the exact excerpt before optional model classification.
 Provide independent and per-book chat entry points. Save deliberate empty project selection, reset stale linked pointers, and require an explicit book choice before moving complete chat history.
+Keep the import checklist, source reader and Main dock within the available workbench height. Preserve scannable file rows, visible review actions, keyboard and pointer resize, and author-reviewed source selection distinct from model input.

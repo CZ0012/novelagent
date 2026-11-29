@@ -1,6 +1,6 @@
 export const SOURCE_PANE_PREFERENCE_VERSION = 1 as const;
 export const SOURCE_PANE_STORAGE_KEY = "storygraph.ui.source-pane.v1";
-export const SOURCE_PANE_STACK_BREAKPOINT_PX = 1180;
+export const SOURCE_PANE_STACK_BREAKPOINT_PX = 600;
 export const SOURCE_PANE_HANDLE_SIZE_PX = 10;
 export const SOURCE_PANE_MIN_HEIGHT_PX = 360;
 export const SOURCE_PANE_MIN_TREE_WIDTH_PX = 200;
@@ -9,6 +9,7 @@ export const SOURCE_PANE_MIN_READER_WIDTH_PX = 360;
 export type SourcePaneLayout = {
   panelHeight: number;
   treeWidth: number;
+  autoHeight?: boolean;
 };
 
 export type SourcePaneBounds = {
@@ -25,7 +26,8 @@ export type SourcePaneStorage = {
 
 export const DEFAULT_SOURCE_PANE_LAYOUT: SourcePaneLayout = {
   panelHeight: 640,
-  treeWidth: 300
+  treeWidth: 300,
+  autoHeight: true
 };
 
 type StoredSourcePaneLayout = SourcePaneLayout & {
@@ -35,19 +37,21 @@ type StoredSourcePaneLayout = SourcePaneLayout & {
 export function sourcePaneBounds({
   viewportHeight,
   panelTop,
-  containerWidth
+  containerWidth,
+  containerHeight
 }: {
   viewportHeight: number;
   panelTop: number;
   containerWidth: number;
+  containerHeight?: number;
 }): SourcePaneBounds {
-  const availableHeight = Math.floor(viewportHeight - Math.max(0, panelTop) - 16);
+  const availableHeight = Math.max(82, Math.floor(containerHeight ?? (viewportHeight - Math.max(0, panelTop) - 16)));
   const availableTreeWidth = Math.floor(
     containerWidth - SOURCE_PANE_MIN_READER_WIDTH_PX - SOURCE_PANE_HANDLE_SIZE_PX
   );
   return {
-    minPanelHeight: SOURCE_PANE_MIN_HEIGHT_PX,
-    maxPanelHeight: Math.max(SOURCE_PANE_MIN_HEIGHT_PX, availableHeight),
+    minPanelHeight: Math.min(SOURCE_PANE_MIN_HEIGHT_PX, Math.max(80, availableHeight - 80)),
+    maxPanelHeight: availableHeight,
     minTreeWidth: SOURCE_PANE_MIN_TREE_WIDTH_PX,
     maxTreeWidth: Math.max(SOURCE_PANE_MIN_TREE_WIDTH_PX, availableTreeWidth)
   };
@@ -58,8 +62,9 @@ export function clampSourcePaneLayout(
   bounds: SourcePaneBounds
 ): SourcePaneLayout {
   return {
-    panelHeight: clamp(layout.panelHeight, bounds.minPanelHeight, bounds.maxPanelHeight),
-    treeWidth: clamp(layout.treeWidth, bounds.minTreeWidth, bounds.maxTreeWidth)
+    panelHeight: layout.autoHeight ? bounds.maxPanelHeight : clamp(layout.panelHeight, bounds.minPanelHeight, bounds.maxPanelHeight),
+    treeWidth: clamp(layout.treeWidth, bounds.minTreeWidth, bounds.maxTreeWidth),
+    ...(layout.autoHeight ? { autoHeight: true } : {})
   };
 }
 
@@ -76,7 +81,8 @@ export function parseSourcePaneLayout(value: string | null): SourcePaneLayout {
     }
     return {
       panelHeight: Math.round(parsed.panelHeight),
-      treeWidth: Math.round(parsed.treeWidth)
+      treeWidth: Math.round(parsed.treeWidth),
+      ...(parsed.autoHeight === true ? { autoHeight: true } : {})
     };
   } catch {
     return { ...DEFAULT_SOURCE_PANE_LAYOUT };
@@ -87,7 +93,8 @@ export function serializeSourcePaneLayout(layout: SourcePaneLayout): string {
   const stored: StoredSourcePaneLayout = {
     version: SOURCE_PANE_PREFERENCE_VERSION,
     panelHeight: Math.round(layout.panelHeight),
-    treeWidth: Math.round(layout.treeWidth)
+    treeWidth: Math.round(layout.treeWidth),
+    ...(layout.autoHeight ? { autoHeight: true } : {})
   };
   return JSON.stringify(stored);
 }

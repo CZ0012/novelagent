@@ -13,6 +13,30 @@ import {
 } from "./sourcePaneLayout";
 
 describe("source pane layout preferences", () => {
+  it("fills the manuscript host by default and follows host resize without changing preferences", () => {
+    const preferred = { ...DEFAULT_SOURCE_PANE_LAYOUT };
+    const bounds = sourcePaneBounds({ viewportHeight: 900, panelTop: 700, containerWidth: 980, containerHeight: 580 });
+    expect(clampSourcePaneLayout(preferred, bounds).panelHeight).toBe(580);
+    expect(clampSourcePaneLayout(preferred, { ...bounds, maxPanelHeight: 720 }).panelHeight).toBe(720);
+    expect(preferred).toEqual(DEFAULT_SOURCE_PANE_LAYOUT);
+    expect(parseSourcePaneLayout(serializeSourcePaneLayout(preferred))).toEqual(preferred);
+  });
+
+  it("fits a short host and preserves the author's larger manual size for later", () => {
+    const preferred = { panelHeight: 640, treeWidth: 300 };
+    const short = sourcePaneBounds({ viewportHeight: 900, panelTop: 0, containerWidth: 980, containerHeight: 240 });
+    expect(short.minPanelHeight).toBe(160);
+    expect(clampSourcePaneLayout(preferred, short).panelHeight).toBe(240);
+    expect(clampSourcePaneLayout(preferred, { ...short, maxPanelHeight: 700 }).panelHeight).toBe(640);
+    expect(preferred.panelHeight).toBe(640);
+  });
+  it("leaves a useful height drag range in small manuscript hosts", () => {
+    for (const height of [245, 280, 340, 360, 400]) {
+      const bounds = sourcePaneBounds({ viewportHeight: 900, panelTop: 0, containerWidth: 980, containerHeight: height });
+      expect(bounds.maxPanelHeight - bounds.minPanelHeight).toBeGreaterThanOrEqual(80);
+      expect(clampSourcePaneLayout({ panelHeight: height - 40, treeWidth: 300 }, bounds).panelHeight).toBe(height - 40);
+    }
+  });
   it("uses versioned defaults for missing, corrupt, and stale preferences", () => {
     expect(parseSourcePaneLayout(null)).toEqual(DEFAULT_SOURCE_PANE_LAYOUT);
     expect(parseSourcePaneLayout("not json")).toEqual(DEFAULT_SOURCE_PANE_LAYOUT);

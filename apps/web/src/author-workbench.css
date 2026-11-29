@@ -73,6 +73,10 @@ button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visi
 .author-project-utilities .outline-language-tools{margin-top:12px;border:0;padding:0}
 .author-project-utilities .outline-language-tools p{font-size:11px}
 .editor.editor-with-main-agent{background:#f7f4ed}
+.main-agent-manuscript:has(> .library-panel) { padding-block: 8px; gap: 6px; }
+.main-agent-manuscript .library-header { padding: 6px 12px; }
+.library-header h1 { display:flex; align-items:center; gap:8px; margin:0; font:600 16px/1.4 var(--serif); color:var(--ink); }
+.work-folder-split[data-open="true"] .main-agent-manuscript:has(> .library-panel) { padding-block: 2px; gap: 2px; }
 .main-agent-workbench{grid-template-rows:minmax(0,var(--manuscript-share,58fr)) 9px minmax(0,var(--main-agent-share,42fr))}
 .main-agent-manuscript{padding:22px clamp(22px,3vw,64px) 34px;gap:15px;background:#f7f4ed}
 .main-agent-manuscript .scene-toolbar{min-height:52px;gap:12px;border:0;padding:0;align-items:start}
