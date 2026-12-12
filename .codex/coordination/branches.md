@@ -287,3 +287,5 @@ SG-044 | Local workbench, API, index, author controls and isolated trial complet
 SG-045 uses codex/sg-045-narrative-references with prior SG043/044 local changes preserved. Disjoint parsing, store, web, CLI trial host, sign-in diagnostics and writer integration. Local source only; no publication or install.
 
 SG-045 | codex/sg-045-narrative-references includes the earlier layout, manuscript intake and narrative memory work. Integrate into main for the approved v0.5.0 release. Read-only review and optional database verification require no parallel Git writes.
+
+SG-045 | Fast-forwarded codex/sg-045-narrative-references into main. Pushed main and the annotated v0.5.0 tag atomically. The verification record follows as a documentation-only change.

@@ -32,3 +32,9 @@ NSIS 安装程序大小为 37,395,566 字节。本地核对了更新清单、版
 | StoryGraph.Agent_0.5.0_x64-setup.exe | `ea9504c0d5d9213c331a157ac62a810972e5e4638b98f7def01854db84995fba` |
 | StoryGraph.Agent_0.5.0_x64-setup.exe.sig | `e688af6cbd51149a2022fbdbe5a2a409ce37a7379ec3e4a0f996192d63e316d1` |
 | latest.json | `4e08d5277b0f293a96ebde37b3be47458dacf6c75c9134948e2bdf0d31acaae5` |
+
+## 公开更新通道
+
+新加坡时间 2026 年 12 月 13 日，[v0.5.0](https://github.com/CZ0012/novelagent/releases/tag/v0.5.0) 已作为正式 Latest 发布。版本标签指向 [52e85be](https://github.com/CZ0012/novelagent/commit/52e85bedcc11869d7f016220ceaf7992588cd455)。发布前逐个核对 GitHub 返回的三个文件摘要。
+
+发布后，从桌面实际使用的[公开更新地址](https://github.com/CZ0012/novelagent/releases/latest/download/latest.json)匿名取得当时的 0.5.0 清单，再从清单指定的版本路径下载[安装器](https://github.com/CZ0012/novelagent/releases/download/v0.5.0/StoryGraph.Agent_0.5.0_x64-setup.exe)和[签名](https://github.com/CZ0012/novelagent/releases/download/v0.5.0/StoryGraph.Agent_0.5.0_x64-setup.exe.sig)。三份 SHA-256 均与表中一致。对下载的安装器重新使用桌面配置中的更新公钥验签通过。该记录只证明当时公开通道与本地签名产物一致，未在作者电脑上执行安装或升级。

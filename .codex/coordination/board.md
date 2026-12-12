@@ -594,3 +594,5 @@ SG-045 | Main coordinates runtime reference-assisted writing, app startup lifecy
 SG-045 | Public release target v0.5.0 requested. Main owns source integration, combined checks, Windows signing and publishing. Check isolates optional Neo4j verification. Review independently checks source-only release readiness. Do not publish machine configuration or any trial data.
 
 SG-045 | 0.5.0 release candidate verified. Python 1806 passed with optional Neo4j verified separately, Web 421 passed, desktop Rust 16 passed. Local test coverage includes the guarded Windows update path, packaged backend, preview-only pinned trial host and synthetic browser integration. No in-place installation.
+
+SG-045 | Released v0.5.0 at 52e85be via the authorized software-only update channel. Three public downloads match the local hashes. The downloaded NSIS executable passed verification with the configured updater public key. No author installation was changed.
