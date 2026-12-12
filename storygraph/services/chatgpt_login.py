@@ -30,6 +30,27 @@ JWKS = ISSUER + "/.well-known/jwks.json"
 RESOURCE = "https://api.openai.com/v1"
 SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
 PLAN_SCOPES = {"resource.invoke", "chatgpt.tokens.use.direct"}
+LOGIN_ERROR_CATEGORIES = frozenset({
+    "unsafe_endpoint", "invalid_response", "authorization_expired", "service_unavailable",
+    "connection_error", "secure_storage_unsupported", "secure_storage_error",
+    "account_not_found", "login_in_progress", "browser_unavailable", "attempt_not_found",
+    "identity_verification_failed", "invalid_token_response", "attempt_expired",
+    "invalid_callback", "state_mismatch", "authorization_denied", "registration_incomplete",
+    "account_mismatch", "authorization_superseded", "sign_in_failed", "sign_in_required",
+    "plan_permission_required", "refresh_not_yet_available",
+})
+
+
+def safe_login_error(category):
+    return category if isinstance(category, str) and category in LOGIN_ERROR_CATEGORIES else "sign_in_failed"
+
+
+def _callback_failure_message(category):
+    category = safe_login_error(category)
+    return ("登录未完成 / Sign-in could not be completed.\n"
+            f"诊断代码 / Diagnostic code: {category}\n"
+            "请返回 StoryGraph 查看提示并重试。不要分享回调网址或登录凭据。\n"
+            "Return to StoryGraph for guidance and retry. Do not share the callback URL or credentials.").encode("utf-8")
 
 
 class ChatGPTLoginError(RuntimeError):
@@ -59,7 +80,10 @@ def _request_json(url, form=None, *, empty_ok=False):
                 raise ChatGPTLoginError("invalid_response")
             if not raw and empty_ok:
                 return {}
-            result = json.loads(raw)
+            try:
+                result = json.loads(raw)
+            except (ValueError, UnicodeError):
+                raise ChatGPTLoginError("invalid_response") from None
             if not isinstance(result, dict):
                 raise ChatGPTLoginError("invalid_response")
             return result
@@ -232,8 +256,10 @@ class ChatGPTLoginService:
                         service._complete(attempt, parse_qs(urlsplit(self.path).query,
                                                           keep_blank_values=True, max_num_fields=20))
                         message = b"Sign-in completed. You can close this window."
+                    except ChatGPTLoginError as exc:
+                        message = _callback_failure_message(exc.category)
                     except Exception:
-                        message = b"Sign-in could not be completed. Return to StoryGraph."
+                        message = _callback_failure_message("sign_in_failed")
                     self.send_response(200)
                     self.send_header("Content-Type", "text/plain; charset=utf-8")
                     self.send_header("Cache-Control", "no-store")
@@ -331,7 +357,7 @@ class ChatGPTLoginService:
             raise ChatGPTLoginError("identity_verification_failed") from None
 
     def _token_record(self, response, old=None):
-        if response.get("token_type", "").lower() != "bearer":
+        if not isinstance(response, dict) or not isinstance(response.get("token_type"), str) or response["token_type"].lower() != "bearer":
             raise ChatGPTLoginError("invalid_token_response")
         for key in ("access_token", "refresh_token"):
             if not isinstance(response.get(key), str) or not response[key] or len(response[key]) > 32768:
@@ -417,7 +443,7 @@ class ChatGPTLoginService:
                 if attempt['status'] != 'pending':
                     raise
                 attempt["status"] = "failed"
-                attempt["error"] = exc.category
+                attempt["error"] = safe_login_error(exc.category)
                 raise
             except Exception:
                 attempt["status"] = "failed"

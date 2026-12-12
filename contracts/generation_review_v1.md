@@ -492,3 +492,47 @@ prompt-wording version gate or new report field is introduced. The same actual
 evidence rule applies when an applied project supplied unsafe automatic NEXT to
 long-form PLAN requests: its evidence fingerprint changes and old reports become
 stale, while the raw canon hash and unaffected Project-only PLAN inputs do not.
+
+
+## Explicit preceding manuscript cross-check
+
+For scene-scoped API reviews, `previous_scene_evidence` is an optional report
+field containing the declared `previous_scene_id` as `scene_id`, latest active
+same-project Draft `draft_id`, `version`, full-text `text_sha256`, and `included`.
+A declared predecessor without a saved Draft retains null Draft pins. No declared
+predecessor and PLAN requests retain null metadata. Currentness compares this
+metadata against live storage even when the target is already stale: edits,
+replacement, appearance and disappearance invalidate earlier reports regardless
+of whether a Draft summary is empty or actual preceding prose was included.
+Legacy reports without this field remain compatible only with no predecessor;
+they cannot certify new predecessor evidence implicitly.
+
+After a future-output language change, preserve an incompatible or unconfirmed
+predecessor's identity, version and hash for freshness. Return a null preview
+excerpt, allow ordinary review without it, and reject explicit inclusion
+before dispatch. A report with the unchanged earlier-language gap can be
+current and inconclusive. It cannot count as a pass or permit adoption.
+
+`GET /projects/{project_id}/generation-review-context` takes the exact review
+target query (`target_type`, `target_id`, `expected_version`, optional `scene_id`)
+and requires read permission. It returns server-resolved predecessor metadata
+and only the last 1500 characters of the saved preceding Draft as `excerpt`.
+The UI shows that actual excerpt and its noncanon, limited cross-check scope.
+The checkbox starts unchecked and resets on scope change/refresh. A review POST
+sends no preceding prose to its model by default. Explicit
+`include_previous_scene: true` requires a `previous_scene_pin` with exact
+`scene_id`, `draft_id`, `version`, and full `text_sha256`. The server checks these
+against live storage before provider invocation; stale/missing pins fail closed.
+Post-call currentness rechecks storage, so changes during a model call cannot
+produce a current report or authorize adoption. No automatic paid retry occurs.
+
+Only explicit inclusion adds `manuscript_sources` to model input. This bounded
+map contains the exact displayed excerpt under its saved Draft ID. The additional
+evidence kind `manuscript` supports exact original substring citations and the
+same request-local registry/nonce rules. Nonstyle discrepancies may cite target
+plus manuscript evidence; style issues still require a genuine style source.
+Missing or invented manuscript refs/quotes fail strict grounding. Preceding prose
+is never Graph authority, proof of reader/character knowledge, Writer permission,
+or whole-book coverage. Omission from this excerpt is not proof of a required gap.
+Target hashes, scoped canon evidence, plan context, existing dimensions and
+canon/adoption permissions remain unchanged.

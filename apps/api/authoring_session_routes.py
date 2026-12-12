@@ -2,15 +2,12 @@
 from __future__ import annotations
 
 import json
-import asyncio
-import queue
 import threading
 from contextlib import nullcontext
 from copy import copy
 from typing import Literal
 
 from fastapi import HTTPException, BackgroundTasks
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from storygraph.core.agent_config import AgentPermissionLevel, settings_for_task
@@ -18,6 +15,7 @@ from storygraph.core.errors import ContractError, GraphStoreError, ModelOutputEr
 from storygraph.models.authoring import AuthoringDraftPin, AuthoringSourcePin
 from storygraph.models.authoring import AuthoringMessage, AuthoringNavigationContext
 from storygraph.services.authoring_passage import AuthoringSelectedPassage, resolve_selected_passage
+from storygraph.services.memory_agent import MemorySelection
 from storygraph.core.ids import new_id
 from storygraph.core.time import utc_now
 from storygraph.models.writer_visibility import WriterVisibilityRecord
@@ -59,6 +57,7 @@ class AuthoringVersionRequest(BaseModel):
 
 
 class AuthoringTurnRequest(AuthoringVersionRequest):
+    memory_selection: MemorySelection | None = None
     message: str = Field(min_length=1, max_length=12000)
     max_steps: int = Field(default=6, ge=1, le=8, strict=True)
     navigation_context: AuthoringNavigationContext | None = None
@@ -262,17 +261,11 @@ def register_authoring_session_routes(app, *, graph, settings, proposals, drafts
         return {"observations": own_text(boundary.knows), "beliefs": []}
 
     def impacts(project_id, scene_ids):
-        local = query._snapshot()
         affected = set(scene_ids)
-        while True:
-            before = len(affected)
-            for node in local.nodes.values():
-                if (node.type == "Scene" and node.status == "CANON"
-                        and node.properties.get("project_id") == project_id
-                        and node.properties.get("previous_scene_id") in affected):
-                    affected.add(node.id)
-            if len(affected) == before:
-                break
+        memory = app.state.narrative_memory
+        for sid in scene_ids:
+            report = memory.impact(project_id, sid, max_hops=8, include_text=False)
+            affected.update(item["scene_id"] for item in report["structured"])
         return [{"scene_id": sid, "draft_id": draft.id, "version": draft.version,
                  "text_sha256": content_hash(draft.text), "requires_review": True}
                 for sid in sorted(affected)
@@ -371,6 +364,7 @@ def register_authoring_session_routes(app, *, graph, settings, proposals, drafts
                 model_execution=execution, standalone=True)
         return AuthoringService(store=store, provider=provider, model=model, stream_emit=stream_emit,
             child_provider=child_provider, child_model=child_model, child_model_execution=child_execution,
+            narrative_memory=getattr(app.state, "narrative_memory", None),
             source_resolver=source_text, draft_resolver=draft_for, canon_resolver=canon_for,
             character_resolver=lambda pid, cid, sid: character_for(pid, cid, sid, session_id),
             impact_resolver=impacts, project_language_resolver=language_scope,

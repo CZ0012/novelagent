@@ -447,3 +447,54 @@ and the applicable thinking configuration. Streaming does not imply that a
 provider discloses reasoning text. The public UI consumes status only.
 
 Protocol references for the available controls include [OpenAI reasoning effort](https://developers.openai.com/api/docs/guides/reasoning#reasoning-effort), [ChatGPT plan streaming](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference), [DeepSeek thinking modes](https://api-docs.deepseek.com/guides/thinking_mode/) and [Claude effort](https://platform.claude.com/docs/en/build-with-claude/effort). Model-specific options may change; explicit, recent plan catalog metadata takes precedence over baked-in model defaults.
+
+
+## Explicit preceding excerpt for an empty unprotected scene
+
+`GET /projects/{project_id}/scenes/{scene_id}/previous-excerpt` requires read
+permission and returns `{previous_scene_evidence, excerpt, max_chars:1500}`.
+Evidence is null without a declared predecessor; otherwise it records that
+same-project Scene ID, latest active Draft ID/version/full-text SHA256, and
+`included:false`. Missing Draft pins/excerpt are null. Only the actual saved
+Draft tail is shown; no inferred summary or source import is substituted.
+
+Only `AgentDiscussionRequest.mode=create_scene` accepts optional
+`previous_scene_pin={scene_id,draft_id,version,text_sha256}`. Omission preserves
+existing behavior and never adds previous prose. Preview and send verify the
+same exact current pin, authoritative language, empty target and project/Scene
+ownership. Protected Writer scopes, authoring review scopes and any effective
+visibility policy reject this option: it creates no new visibility grant.
+Existing context preflights and mandatory protected gates remain unchanged.
+Imported unprotected empty scenes may use the existing legacy path without
+inventing POV or scene metadata; this does not make their context complete.
+
+For this explicit legacy option, `/agent-discussion/preview` returns
+`mode=legacy_unisolated`, `previous_scene_input`, selected `model_execution` and
+an explicit scope warning. It previews the selected excerpt only, and must never
+be presented as the complete isolated Writer request preview. Send includes the
+exact bounded text as separately labeled `previous_scene_manuscript` DATA,
+never appending it to the author instruction, target baseline or Context Pack.
+The saved Proposal uses distinct `kind=previous_scene_excerpt` provenance with
+Draft ref, source Scene ID, Draft version, full-text hash, excerpt hash and tail
+limit. This ref is not a `kind=draft` target editing baseline. Before saving a
+result, the server rechecks the source pin, target emptiness and policy gates;
+concurrent changes reject the result without Proposal persistence or retry.
+The excerpt is noncanon manuscript continuity context, never Graph truth,
+knowledge/disclosure permission, or proof of whole-book consistency.
+
+## Optional narrative memory
+
+The bounded Memory Agent in [narrative_memory_v1](narrative_memory_v1.md)
+uses a separate explicit single call through the discussion task snapshot.
+This is not a new connection type. No implicit call, paid retry, fallback,
+remote tool or permission expansion is allowed. The author must separately
+select any material used by a Main turn.
+
+## Reference writing
+
+[Manuscript references v1](manuscript_references_v1.md) defines an explicitly
+confirmed planning, isolated role and unified Writer sequence. All three
+operations remain separate from unattended background indexing. The trial
+host is a per-request opt-in and cannot replace a configured connection.
+After an interrupted call, verify the exact input, prior attempt and validated
+stage hashes before any explicitly authorized continuation.

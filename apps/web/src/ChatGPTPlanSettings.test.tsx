@@ -61,3 +61,17 @@ it("does not fabricate settings when local account status arrives first", () => 
   expect(updated.connection_profiles?.[0].account_ready).toBe(false);
   expect(withPlanReadiness(updated, status)).toBe(updated);
 });
+it("renders only allowlisted login categories with bilingual retry guidance", async () => {
+  const { safeChatGPTCategory, chatGPTLoginDiagnostic } = await import("./ChatGPTPlanSettings");
+  const { ApiRequestError } = await import("./api");
+  expect(safeChatGPTCategory("registration_incomplete")).toBe("registration_incomplete");
+  expect(safeChatGPTCategory(new ApiRequestError(409, "private response", "authorization_expired"))).toBe("authorization_expired");
+  for (const value of ["private-token", "connection_error private", null, {}, new Error("private")]) {
+    expect(safeChatGPTCategory(value)).toBe("sign_in_failed");
+    expect(chatGPTLoginDiagnostic(value, "en-US")).not.toContain("private");
+  }
+  expect(chatGPTLoginDiagnostic("authorization_expired", "en-US")).toContain("does not identify the exact cause");
+  expect(chatGPTLoginDiagnostic("authorization_expired", "zh-CN")).toContain("无法确定具体原因");
+  expect(chatGPTLoginDiagnostic("registration_incomplete", "zh-CN")).toContain("注册信息");
+  expect(chatGPTLoginDiagnostic("refresh_not_yet_available", "en-US")).toContain("later");
+});

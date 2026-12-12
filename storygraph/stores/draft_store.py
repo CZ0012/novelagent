@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import json
+import logging
 from threading import RLock
 from pathlib import Path
 
@@ -18,6 +19,7 @@ class SQLiteDraftStore:
     def __init__(self, path: str | Path = ":memory:") -> None:
         self.path = str(path)
         self._lock = RLock()
+        self._listeners = []
         self._connection = sqlite3.connect(self.path, check_same_thread=False)
         self._connection.row_factory = sqlite3.Row
         self._init_schema()
@@ -45,6 +47,25 @@ class SQLiteDraftStore:
             self._connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_drafts_scene ON drafts(project_id, scene_id, version)"
             )
+            self._connection.executescript("""
+                CREATE TABLE IF NOT EXISTS draft_project_revisions (
+                    project_id TEXT PRIMARY KEY, revision INTEGER NOT NULL);
+                CREATE TRIGGER IF NOT EXISTS draft_revision_insert AFTER INSERT ON drafts
+                BEGIN
+                    INSERT INTO draft_project_revisions VALUES (NEW.project_id, 1)
+                    ON CONFLICT(project_id) DO UPDATE SET revision=revision+1;
+                END;
+                CREATE TRIGGER IF NOT EXISTS draft_revision_update AFTER UPDATE ON drafts
+                BEGIN
+                    INSERT INTO draft_project_revisions VALUES (NEW.project_id, 1)
+                    ON CONFLICT(project_id) DO UPDATE SET revision=revision+1;
+                END;
+                CREATE TRIGGER IF NOT EXISTS draft_revision_delete AFTER DELETE ON drafts
+                BEGIN
+                    INSERT INTO draft_project_revisions VALUES (OLD.project_id, 1)
+                    ON CONFLICT(project_id) DO UPDATE SET revision=revision+1;
+                END;
+            """)
             self._connection.commit()
 
     def create_draft(
@@ -76,6 +97,7 @@ class SQLiteDraftStore:
             )
             self._insert(draft)
             self._connection.commit()
+            self._notify(draft.project_id)
             return draft
 
     def _insert(self, draft: Draft) -> None:
@@ -131,6 +153,8 @@ class SQLiteDraftStore:
             except Exception:
                 self._connection.rollback()
                 raise
+            for project_id in {draft.project_id for draft in missing}:
+                self._notify(project_id)
             return results
 
     def adopt_source_if_current(self, draft: Draft, expected_current_draft_id: str | None) -> Draft:
@@ -162,6 +186,7 @@ class SQLiteDraftStore:
             except Exception:
                 self._connection.rollback()
                 raise
+            self._notify(draft.project_id)
             return draft
 
     def update_draft(self, draft_id: str, *, text: str, summary: str | None = None) -> Draft:
@@ -173,6 +198,7 @@ class SQLiteDraftStore:
                 (text, summary if summary is not None else draft.summary, now, draft_id),
             )
             self._connection.commit()
+            self._notify(draft.project_id)
             return self.get_draft(draft_id)
 
     def get_draft(self, draft_id: str) -> Draft:
@@ -211,12 +237,14 @@ class SQLiteDraftStore:
 
     def mark_discarded(self, draft_id: str) -> Draft:
         with self._lock:
+            draft = self.get_draft(draft_id)
             now = utc_now()
             self._connection.execute(
                 "UPDATE drafts SET discarded = 1, updated_at = ? WHERE id = ?",
                 (now, draft_id),
             )
             self._connection.commit()
+            self._notify(draft.project_id)
             return self.get_draft(draft_id)
 
     def delete_if_unchanged(self, draft: Draft) -> bool:
@@ -252,7 +280,37 @@ class SQLiteDraftStore:
                 ),
             )
             self._connection.commit()
+            if cursor.rowcount == 1:
+                self._notify(draft.project_id)
             return cursor.rowcount == 1
+
+    def subscribe(self, listener):
+        """Observe committed changes only; callbacks must enqueue work, not read stores."""
+        with self._lock:
+            self._listeners.append(listener)
+
+        def unsubscribe():
+            with self._lock:
+                if listener in self._listeners:
+                    self._listeners.remove(listener)
+
+        return unsubscribe
+
+    def project_revision(self, project_id: str) -> int:
+        """Durable change token, incremented atomically with every saved mutation."""
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT revision FROM draft_project_revisions WHERE project_id=?", (project_id,)
+            ).fetchone()
+            return row[0] if row else 0
+
+    def _notify(self, project_id):
+        for listener in tuple(self._listeners):
+            try:
+                listener(project_id)
+            except Exception:
+                # Optional disposable indexes cannot undo a committed author save.
+                logging.getLogger(__name__).warning("Draft index listener failed")
 
     def close(self) -> None:
         with self._lock:

@@ -1,5 +1,17 @@
 # StoryGraph Desktop Shell
 
+## 0.5.0 叙事记忆
+
+正式安装包会同时更新桌面主程序和配套后端。若旧版仍在运行，先从托盘退出，避免复用旧服务。进入作品，点「叙事记忆」。本地索引、伏笔和跨作品共享决定由公共 API 在工作区的 `narrative_memory.sqlite` 中管理。索引含明文片段，备份时注意隐私。检索不调用模型，明确勾选后才可请求一次模型排序，或将选中片段交给主 Agent 下一轮使用。跨书授权可撤销，不能追回已发送的引用。
+
+本次更新沿用已有桌面工作区设置，GitHub 更新通道只分发软件。见[叙事记忆契约](../../contracts/narrative_memory_v1.md)。
+
+## 0.5.0 合订稿续写
+
+桌面壳和 Web 使用同一套本地服务。请在空目录作品中导入一份同语言合订稿，或在作品文件夹中使用「只选这份合订稿」核对大型 TXT。资料页「分章并接着写」在本地扫描全稿，先由作者确认创建目录，再单独确认按原文建立初稿。核对「正文写到」后，待写章节只保留标题，已有来源不改动。限制与步骤见[仓库首页](../../README.md)。
+
+编辑恢复暂存在工作区的 `editor_recovery.sqlite`，独立于正式草稿，重开时手动选择恢复或丢弃。写作和语义审阅的前文勾选互相独立。受保护的 Writer 继续遵守原授权。以上功能须由同次构建的 Web 和后端配套运行。
+
 桌面复用后端跨批规划上下文：最近 12 场景之外保留全部先前规划的精确时间、
 结果与人物/地点引用，不自动重置故事日数或把报告时间当成案发时间；不生成
 状态摘要或把规划提升为事实。整书审阅也读取场景时间/必需人物。规划任务目标
@@ -35,7 +47,7 @@ The desktop hosts the same bilingual author workflow and preset APIs as the brow
 
 ## Current Status
 
-Windows x64 用户可从应用内检查更新，或下载 [v0.4.2 安装器](https://github.com/CZ0012/novelagent/releases/tag/v0.4.2)。
+Windows x64 用户可从应用内检查更新，或下载 [v0.5.0 安装器](https://github.com/CZ0012/novelagent/releases/tag/v0.5.0)。
 此版本包含正文下方的主 Agent、进程内 MCP 和六项内置创作 Skills。早期候选版的真实作者协作试用覆盖了
 两张场景卡、一份 659 字符已保存正文、精确引文回查及认知变更后的重新复核。
 范围、限制和本地证据见 [0.3.0 验收记录](../../docs/acceptance-0.3.0.md)。
@@ -59,7 +71,7 @@ UTF-16 原文引文，只提出有证据的读者呈现/人物获知待审记录
 
 The desktop shell is a buildable source-level Tauri project. It includes npm scripts, a Rust crate, Tauri capabilities, a sci-fi Windows icon, hidden backend sidecar packaging, backend process commands, system-tray lifecycle handling, Tauri signed-updater configuration, and NSIS bundle configuration.
 
-The [v0.4.2 release](https://github.com/CZ0012/novelagent/releases/tag/v0.4.2) distributes the Windows x64 installer, matching Tauri updater signature and `latest.json`. The updater verifies its own signature. Windows Authenticode signing is a separate process. For the previously tested installation and backend upgrade from 0.1.16 to 0.2.0, see the [0.2.0 acceptance record](../../docs/acceptance-0.2.0.md).
+The [v0.5.0 release](https://github.com/CZ0012/novelagent/releases/tag/v0.5.0) distributes the Windows x64 installer, matching Tauri updater signature and `latest.json`. The updater verifies its own signature. Windows Authenticode signing is a separate process. For the previously tested installation and backend upgrade from 0.1.16 to 0.2.0, see the [0.2.0 acceptance record](../../docs/acceptance-0.2.0.md).
 
 ## 中文优先与本地化入口
 
@@ -72,7 +84,7 @@ Use the project through one of these surfaces:
 - CLI workspace for persistent command-line authoring.
 - FastAPI + React/Vite workbench for browser-based local authoring.
 - Tauri desktop app for direct local use after a source build.
-- Published signed release channel for end users, with the v0.4.2 GitHub Release providing `latest.json`, the installer and its updater signature.
+- Published signed release channel for end users, with the v0.5.0 GitHub Release providing `latest.json`, the installer and its updater signature.
 
 GitHub Release is only the software publishing and update-delivery channel. It is not a sync mechanism for local story workspaces, Source Store documents, canon, drafts, project settings, or review state.
 
@@ -376,3 +388,11 @@ Windows 桌面设置先显示「模型连接」。选定模型后点「保存并
 源码工作台的主 Agent 输入区支持逐段回复、工具状态和受支持模型的思考强度选择。检测到实际思考事件时显示「正在思考」；账号及模型提供的可调档位可能不同。流式和历史回复支持加粗。点侧栏的「新聊天」可以直接聊灵感，点作品内的新对话入口会自动归到这本书。独立聊天中可点「关联到作品」，带着整段历史继续。可从主 Agent 打开作品文件夹，核对分类后将所选文件保存为项目资料。桌面记住项目的目录并按内容摘要比较文件。分类可由作者修正，原文件可继续在 Word 中编辑。浏览器可在资料页使用手动导入。
 
 当前本地源码支持拖动文件核对清单、资料库与主 Agent 的分隔条。清单滚动时可随时点「收起文件核对清单」。导入成功后工作台显示已导入的文稿；部分失败会保留核对和重试入口。
+
+### 人物与文风（0.5.0）
+
+桌面宿主使用同一个 API 后端。在正文附近打开「人物与文风」，可用光标定位人物用例，或选择「参照写作」预览本场、前文、文风和调用范围。首次启动或保存后，后台只在本机建立索引。可以继续编辑。窗口重新打开后，可在本场近期试写里查看进度和提案。关闭托管后端可能打断正在生成的任务，请先等生成完成。中断或结果不明时不要盲目重发。工作区备份应包含 references.sqlite 和 proposals.sqlite，其中存有明文片段及已校验的模型结果。
+
+常规安装仍使用设置中的模型连接。只有单独准备的 Windows 本机开发目录允许选择「本机 Codex」试写。前提是后端旁的 local-reference-trial.json 同时匹配本机 WindowsApps 官方 Codex 程序位置、二进制摘要和已核对的全局指令摘要。任一项变化均关闭该选项。该文件仅含本机校验信息，不随安装器、更新包或工作区分发。该选项通过独立的官方登录使用套餐额度，不能替代 StoryGraph 设置页的登录。登录回调失败时只需保留诊断代码，请勿复制回调网址或授权内容。
+
+本地未打包的桌面试验目录需同时保留 storygraph-agent-desktop.exe 和 storygraph-backend.exe。使用时避免同时运行其他版本的后端。查看源码运行、正式安装和签名更新的区别见上文。参考[精确输入与恢复契约](../../contracts/manuscript_references_v1.md)。

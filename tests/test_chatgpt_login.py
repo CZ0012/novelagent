@@ -253,3 +253,96 @@ def test_cross_process_logout_cannot_be_reversed_by_pending_callback(setup_servi
     with pytest.raises(ChatGPTLoginError, match='authorization_superseded'):
         service._complete(attempt, {'state': [attempt['state']], 'code': ['stale']})
     assert not service.status()['accounts'][0]['connected']
+
+@pytest.mark.parametrize('category', ['registration_incomplete', 'connection_error', 'authorization_expired', 'private-token-or-provider-body'])
+def test_callback_diagnostic_only_contains_allowlisted_category(category):
+    from storygraph.services.chatgpt_login import _callback_failure_message
+    message = _callback_failure_message(category).decode('utf-8')
+    expected = category if category != 'private-token-or-provider-body' else 'sign_in_failed'
+    assert f'Diagnostic code: {expected}' in message
+    assert 'private-token-or-provider-body' not in message
+    assert 'callback URL' in message
+
+
+def test_unexpected_callback_failure_is_generic_and_retains_no_exception_text(setup_service):
+    service, _, _, _ = setup_service
+    service._request = lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError('synthetic-private-detail'))
+    result = service.begin_login()
+    attempt = service._attempts[result['attempt_id']]
+    with pytest.raises(ChatGPTLoginError, match='sign_in_failed'):
+        service._complete(attempt, {'state': [attempt['state']], 'code': ['synthetic-code'],
+                                   'client_id': ['oaiapp_synthetic']})
+    assert service.login_status(result['attempt_id'])['error'] == 'sign_in_failed'
+    assert 'synthetic-private-detail' not in json.dumps(service.login_status(result['attempt_id']))
+
+
+@pytest.mark.parametrize('category,cleared', [('connection_error', False), ('authorization_expired', True),
+                                            ('invalid_token_response', False)])
+def test_synthetic_refresh_error_preserves_category_and_existing_invalidation(setup_service, category, cleared):
+    service, _, _, _ = setup_service
+    _, account_id = complete(service)
+    with service._lock():
+        data = service._load()
+        data['accounts'][account_id]['expires_at'] = 0
+        service._save(data)
+    service._request = lambda *args, **kwargs: (_ for _ in ()).throw(ChatGPTLoginError(category))
+    with pytest.raises(ChatGPTLoginError) as failure:
+        service.access_token(account_id)
+    assert failure.value.category == category
+    record = service._load()['accounts'][account_id]
+    assert ('access_token' not in record) == cleared
+    assert record['client_id'] == 'oaiapp_synthetic'
+
+
+@pytest.mark.parametrize('token_type', [None, 1, [], {}])
+def test_malformed_token_type_is_a_safe_token_response_error(setup_service, token_type):
+    service, _, _, _ = setup_service
+    with pytest.raises(ChatGPTLoginError, match='invalid_token_response'):
+        service._token_record({'token_type': token_type})
+
+
+def test_malformed_json_is_invalid_response_not_connection_error(monkeypatch):
+    from storygraph.services import chatgpt_login
+    class Response:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def read(self, size): return b'{synthetic-malformed'
+    class Opener:
+        def open(self, *args, **kwargs): return Response()
+    monkeypatch.setattr(chatgpt_login, 'build_opener', lambda *args: Opener())
+    with pytest.raises(ChatGPTLoginError, match='invalid_response'):
+        _request_json(TOKEN, {'grant_type': 'synthetic'})
+
+@pytest.mark.parametrize('failure,expected', [(ChatGPTLoginError('registration_incomplete'), 'registration_incomplete'),
+                                             (RuntimeError('private-failure'), 'sign_in_failed'),
+                                             (ChatGPTLoginError('private-category'), 'sign_in_failed')])
+def test_callback_handler_reports_only_safe_category_without_network(setup_service, monkeypatch, failure, expected):
+    import io
+    from storygraph.services import chatgpt_login
+    handlers = []
+    class Server:
+        server_port = 12345
+        def __init__(self, address, handler): handlers.append(handler)
+    class Thread:
+        def __init__(self, **kwargs): pass
+        def start(self): pass
+    monkeypatch.setattr(chatgpt_login, 'ThreadingHTTPServer', Server)
+    monkeypatch.setattr(chatgpt_login.threading, 'Thread', Thread)
+    service, _, _, _ = setup_service
+    service.begin_login()
+    service._complete = lambda *args: (_ for _ in ()).throw(failure)
+    handler = object.__new__(handlers[0])
+    handler.path = '/auth/callback?state=synthetic-private-state&code=synthetic-private-code'
+    handler.headers = {'Host': '127.0.0.1:12345'}
+    handler.server = Server(None, handlers[0])
+    handler.wfile = io.BytesIO()
+    headers = {}
+    handler.send_response = lambda status: None
+    handler.send_header = lambda key, value: headers.update({key: value})
+    handler.end_headers = lambda: None
+    handler.do_GET()
+    body = handler.wfile.getvalue().decode('utf-8')
+    assert f'Diagnostic code: {expected}' in body
+    assert 'private-' not in body
+    assert headers['Cache-Control'] == 'no-store'
+    assert headers['Referrer-Policy'] == 'no-referrer'

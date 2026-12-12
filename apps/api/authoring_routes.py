@@ -34,11 +34,16 @@ from storygraph.services.temporal_state import (
 from storygraph.stores.generation_review_store import SQLiteGenerationReviewStore
 
 
+from storygraph.services.previous_scene_evidence import PreviousScenePin
+
+
 class GenerationReviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     target_type: Literal["draft", "proposal"]
     target_id: str = Field(min_length=1, max_length=200)
     expected_version: int = Field(ge=1)
+    include_previous_scene: bool = False
+    previous_scene_pin: PreviousScenePin | None = None
     scene_id: str | None = Field(default=None, min_length=1, max_length=200)
 
 
@@ -150,6 +155,27 @@ def register_authoring_routes(
             target_version=version, text=text, output_language=language, scene_id=scene_id,
             purpose=purpose,
         )
+
+    def preceding_evidence(target, *, included=False):
+        # Resolve from the declared same-project Scene, never infer chronology.
+        if target.purpose != "scene" or not target.scene_id:
+            return None, None
+        from storygraph.services.previous_scene_evidence import previous_scene_evidence
+        return previous_scene_evidence(graph=graph, draft_store=draft_store,
+            project_id=target.project_id, scene_id=target.scene_id,
+            output_language=target.output_language, included=included)
+
+    @app.get("/projects/{project_id}/generation-review-context")
+    def review_context(project_id: str, target_type: Literal["draft", "proposal"], target_id: str,
+                       expected_version: int, scene_id: str | None = None):
+        require_permission(AgentPermissionLevel.READ_ONLY)
+        try:
+            target = resolve_target(project_id, GenerationReviewRequest(target_type=target_type,
+                target_id=target_id, expected_version=expected_version, scene_id=scene_id))
+            evidence, excerpt = preceding_evidence(target)
+            return {"previous_scene_evidence": evidence, "excerpt": excerpt, "max_chars": 1500}
+        except Exception as exc:
+            raise error_response(exc) from None
 
     def review_inputs(target):
         canon = build_canon_snapshot(graph, project_id=target.project_id, scene_id=target.scene_id,
@@ -353,7 +379,17 @@ def register_authoring_routes(
                 expected_version=report.target_version,
             ), current=True)
             canon, style, _, gaps = review_inputs(target)
-            return not gaps and review_is_current(report, target=target, canon=canon, **style)
+            old = report.previous_scene_evidence
+            evidence, _ = preceding_evidence(target, included=bool(old and old.get("included")))
+            # Legacy reports remain compatible only when no predecessor is declared.
+            # The unchanged metadata-only language gap is a current, inconclusive
+            # result. It cannot pass review or authorize adoption.
+            prior_gap = bool(evidence and not evidence["included"]
+                and report.status == "inconclusive"
+                and gaps == ["draft_language_mismatch:" + evidence["scene_id"]]
+                and gaps[0] in report.coverage.missing_context)
+            return (old == evidence and (not gaps or prior_gap)
+                    and review_is_current(report, target=target, canon=canon, **style))
         except (KeyError, ValueError, ContractError, GraphStoreError):
             return False
 
@@ -374,11 +410,20 @@ def register_authoring_routes(
         try:
             target = resolve_target(project_id, request)
             canon, style, runtime, gaps = review_inputs(target)
+            evidence, excerpt = preceding_evidence(target, included=request.include_previous_scene)
+            if request.include_previous_scene:
+                pin = request.previous_scene_pin.model_dump() if request.previous_scene_pin else None
+                from storygraph.services.previous_scene_evidence import verify_previous_scene_pin
+                verify_previous_scene_pin(evidence, excerpt, pin)
+            elif request.previous_scene_pin is not None:
+                raise ContractError("Preceding Draft pin requires explicit inclusion.")
             require_llm(runtime)
             report = SemanticReviewService(
                 provider_factory(runtime), runtime.llm_model,
                 model_execution=ModelExecution.model_validate(runtime.model_execution),
-            ).review(target=target, canon=canon, missing_context=gaps, **style)
+            ).review(target=target, canon=canon, missing_context=gaps,
+                     manuscript_sources=({evidence["draft_id"]: excerpt} if request.include_previous_scene else None), **style)
+            report = report.model_copy(update={"previous_scene_evidence": evidence})
             reports.save(report)
             return {"report": report.model_dump(mode="json"), "current": report_current(report)}
         except HTTPException:

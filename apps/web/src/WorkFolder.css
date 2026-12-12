@@ -132,10 +132,15 @@
   overflow-wrap:anywhere
 }
 
+.work-folder-assembled-hint { color: var(--muted, #666); }
+.work-folder-assembled { margin-top: .4rem; text-align: left; }
+
 .work-folder-panel p {
   line-height:1.6
 }
 
+.book-local-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
+.book-local-tools .work-folder-open { display: inline-flex; align-items: center; gap: 6px; }
 .work-folder-open {
   align-self:flex-start;
   max-width:100%;

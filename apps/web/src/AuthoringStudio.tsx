@@ -1,3 +1,4 @@
+import { currentMemory, MemoryAttachmentBar, type StagedMemory } from "./MemoryAttachment";
 import { workFolderText } from "./workFolderText";
 import { APP_LOCALE } from "./localization";
 import { AssistantReply } from "./AssistantReply";
@@ -30,7 +31,8 @@ function draftsFor(base:string, project:string) {
 
 export type { AuthoringNavigation } from "./authoring";
 
-export function AuthoringStudio({ layout = "full", panelHost, activePanel, currentSceneId, currentChapterId, bootstrapSessionId, sessionNavigation, onActiveSessionChange, initialIdea, draftSelection, onOpenSettings, onNavigate, apiBase, projectId, projectLanguage, active, canGenerate, modelReady, modelLabel, effortKey, usingChatGPTPlan = false, sources, proposals, scenes, names = {}, draft, draftDirty, onHandoff, onWriterContext, canReview = false, onStructureApplied }: {
+export function AuthoringStudio({ stagedMemory, clearMemory, layout = "full", panelHost, activePanel, currentSceneId, currentChapterId, bootstrapSessionId, sessionNavigation, onActiveSessionChange, initialIdea, draftSelection, onOpenSettings, onNavigate, apiBase, projectId, projectLanguage, active, canGenerate, modelReady, modelLabel, effortKey, usingChatGPTPlan = false, sources, proposals, scenes, names = {}, draft, draftDirty, onHandoff, onWriterContext, canReview = false, onStructureApplied }: {
+  stagedMemory?: StagedMemory | null; clearMemory?: () => void;
   sessionNavigation?: SessionNavigation | null; onActiveSessionChange?: (id: string | null, version: number) => void;
   panelHost?: HTMLElement | null; activePanel?: "conversation" | "design" | "checks"; draftSelection?: AuthoringPassageSelection | null; layout?: "full" | "dock"; currentSceneId?: string; currentChapterId?: string; bootstrapSessionId?: string; initialIdea?: string; onOpenSettings?: () => void; onNavigate?: (target: AuthoringNavigation) => void;
   apiBase: string; projectId: string; projectLanguage: string; active: boolean; canGenerate: boolean; modelReady: boolean; modelLabel: string; effortKey?: string; usingChatGPTPlan?: boolean;
@@ -136,7 +138,14 @@ export function AuthoringStudio({ layout = "full", panelHost, activePanel, curre
 
   function remember(id: string) { try { localStorage.setItem(`storygraph.authoring-session.v1:${apiBase}:${projectId}`, id); } catch { /* Optional local preference. */ } }
   function accept(value: AuthoringSession) { setPendingMessage(null); window.dispatchEvent(new CustomEvent("storygraph-notebook-changed",{detail:{apiBase,projectId}})); if (sessionRef.current?.id !== value.id) setPassage(null); remember(value.id); sessionRef.current = value; setSession(value); setPreview(null); setStructure(null); setSessions(items => [{ id: value.id, project_id: value.project_id, title: value.title, version: value.version, updated_at: value.updated_at }, ...items.filter(item => item.id !== value.id)]); }
+  const memory = currentMemory(stagedMemory, apiBase, projectId, currentSceneId, creating ? null : session?.id ?? null);
   async function streamedTurn(id: string, body: Record<string, unknown>) {
+    if (memory) {
+      if (body.selected_passage) throw new Error("authoring_memory_conflict");
+      clearMemory?.();
+      body = { ...body, memory_selection: memory,
+        navigation_context: { scene_id: memory.scene_id, chapter_id: currentChapterId || null } };
+    }
     const current = generation.current;
     followOutput.current = true;
     const savedMessages = sessionRef.current?.messages ?? [];
@@ -148,7 +157,7 @@ export function AuthoringStudio({ layout = "full", panelHost, activePanel, curre
   async function create() { setLive({ text: "", phase: "working" }); const openingIdea = idea.trim(); const current = generation.current; const value = await postAuthoringSession(apiBase, projectId, undefined, "", { title: Array.from(openingIdea).slice(0, 60).join(""), idea: openingIdea, auto_title: true, source_document_ids: sourceIds, outline_proposal_ids: outlineIds, draft_ids: [] }); if (current === generation.current) { accept(value); setCreating(false); unsent.current.delete(""); setIdea(""); setMessage(""); const developed = await streamedTurn(value.id, { expected_version: value.version, message: openingIdea, max_steps: 6, collaboration_mode: collaborationMode }); if (current === generation.current) accept(developed); } }
   const validPassage = !!passage && passage.sessionId === session?.id && passage.draftVersion === draft?.version && authoringValidPassage(projectId, currentSceneId, draft, draftDirty, passage.selection);
   async function turn() {
-    if (!session || (passage && !validPassage)) return;
+    if (!session || (passage && (!validPassage || memory))) return;
     const current = generation.current;
     const selected_passage = validPassage && passage && draft ? {
       draft_id: draft.id, version: draft.version, text_sha256: await authoringSha256(draft.text),
@@ -187,6 +196,8 @@ export function AuthoringStudio({ layout = "full", panelHost, activePanel, curre
   function toggle(values: string[], id: string) { return values.includes(id) ? values.filter(value => value !== id) : [...values, id]; }
   const pendingCount = session?.proposals.filter(item => item.status === "pending").length ?? 0;
   return <section className={`authoring-studio ${layout === "dock" ? "authoring-docked" : ""}`} data-panel={panel} aria-label={t.title}><header><h2>{layout === "dock" ? uiText.mainAgentDock.title : t.title}</h2><p>{t.help}</p>{layout !== "dock" && <small>{uiText.modelRouting.effective}: {modelLabel}</small>}<ChatGPTUsage active={usingChatGPTPlan} />{layout === "dock" && pendingCount > 0 && <button type="button" onClick={()=>navigate({target:"checks"})}>{t.proposal} · {pendingCount}</button>}</header><p className="authoring-boundary">{t.boundary}</p><button type="button" onClick={() => onNavigate?.({ target: "work_folder" })}>{workFolderText(APP_LOCALE).title}</button>{session?.writer_choice && <p role="status">Writer · {session.writer_choice.profile_name} · {session.writer_choice.model} · {session.writer_choice.auth_mode === "chatgpt_plan" ? uiText.chatgpt.using : "API Key"}<br />{session.writer_choice.reason}<small>{uiText.chatgpt.writerOverrideHelp}</small></p>}
+    {memory && <MemoryAttachmentBar selection={memory} disabled={busy} conflict={!creating && !!passage}
+      onRemove={() => clearMemory?.()} />}
     {!projectId ? <p role="status">{t.needsProject}</p> : <>
     {!canGenerate && <p role="status">{t.readonly}</p>}{!modelReady && <p role="status">{t.needsModel}{onOpenSettings && <button type="button" onClick={onOpenSettings}>{t.dockSettings}</button>}</p>}{planFailure || planActionError ? <p role="alert">{planFailure ? uiText.errors[planFailure] : error} <a className="primary" href={CHATGPT_USAGE_URL} target="_blank" rel="noreferrer">{uiText.chatgpt.usage}</a>{onOpenSettings && <button type="button" onClick={onOpenSettings}>{t.dockSettings}</button>}</p> : (error || storedFailure) && <p role="alert">{error || (storedFailure && uiText.errors[storedFailure])}{!loaded && <button type="button" disabled={busy} onClick={()=>{void action(()=>load());}}>{uiText.authorDesk.retry}</button>}</p>}
     {!onActiveSessionChange && <details className="authoring-session-controls" open={layout === "full"}><summary>{t.session} · {session?.title || t.newSession}</summary><div className="authoring-toolbar"><label>{t.session}<select value={creating ? "" : session?.id ?? ""} disabled={busy} onChange={event => { const id = event.target.value; if (id) { setCreating(false); void action(() => load(id)); } }}><option value="">{t.newSession}</option>{sessions.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><button type="button" disabled={busy} onClick={() => { setCreating(true); setPreview(null); }}>{t.newSession}</button><button type="button" disabled={busy} onClick={() => { void action(() => load()); }}>{t.refresh}</button></div></details>}

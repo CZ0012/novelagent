@@ -27,6 +27,7 @@ export const enUS = {
     tauri: "Tauri desktop app"
   },
   contentDefaults: {
+    continueManuscript: (title: string) => `Continue “${title}” from the selected material. Keep the point of view and voice consistent.`,
     genre: "fantasy",
     narrativePov: "third-person limited",
     untitledProposal: "Untitled proposal",
@@ -289,6 +290,9 @@ export const enUS = {
       workflowStatusAria: "Current workflow status"
     },
     library: {
+      memoryTargetMismatch: "Switch to the chosen scene before attaching its excerpts to Main.",
+      priorExcerptOnly: "Preceding excerpt only · additional request fields are not shown",
+      analysisLimit: "Analysis reads up to 40,000 characters and returns up to 24 chapters with 12 scenes each. Use Continue a manuscript for an assembled volume.",
       ariaLabel: "Project source library",
       title: "Project sources / Import",
       summary: (count: number) => `${count} project sources · persisted by the backend · non-canon`,
@@ -754,7 +758,7 @@ export const enUS = {
       sourceSavedAsStyle: (title: string) => `“${title}” was explicitly saved as a style sample.`,
       sourceSavedAsProposal: (title: string) => `“${title}” was explicitly saved to the proposal workspace.`,
       sourceStructureCreated: (chapters: number, scenes: number, truncated: boolean) =>
-        `Created a structure proposal with ${chapters} chapters and ${scenes} scenes${truncated ? " from truncated input" : ""}. The project tree is unchanged.`,
+        `Created a structure proposal with ${chapters} chapters and ${scenes} scenes${truncated ? " (source or outline truncated)" : ""}. The project tree is unchanged.`,
       sourceArchived: (title: string) => `“${title}” was archived. Stable source references remain valid.`,
       sourceAddedToAgent: (title: string) => `Selected “${title}” for the current Agent request. No text was copied and nothing was generated.`,
       sourceAddedToAgentBlocked: (title: string) => `Selected “${title}” and opened Agent. It remains visible, but sending is blocked until you explicitly change the language policy.`,

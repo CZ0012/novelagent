@@ -11,6 +11,12 @@ describe("local work folder classification", () => {
     expect(classifyWorkFile("第一百二十章 雪.docx").category).toBe("manuscript");
     expect(classifyWorkFile("Chapters/First Light.md").category).toBe("manuscript");
   });
+  it("recognizes a book title followed by a volume marker while excluding historical directories first", () => {
+    expect(classifyWorkFile("虚构故事-第一卷 云谷.txt").category).toBe("manuscript");
+    expect(classifyWorkFile("拆章前的原有 Word 稿/第一章.docx").category).toBe("old_draft");
+    expect(classifyWorkFile("作家助手大纲（本地历史）/虚构故事-第一卷 云谷.txt").category).toBe("old_draft");
+    expect(classifyWorkFile("作家助手大纲/人物.md").category).toBe("setting");
+  });
   it("uses a bounded local excerpt and leaves ambiguous names for review", () => {
     expect(classifyWorkFile("白塔.docx", "# 第九章 雪夜\n风停了。")).toEqual({category:"manuscript",reason:"excerpt"});
     expect(classifyWorkFile("白塔.docx", "无名者\n姓名：陆\n身份：医师").category).toBe("setting");

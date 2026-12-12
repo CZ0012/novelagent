@@ -114,7 +114,7 @@ def blocking_issues(issues):
     return tuple(issue for issue in issues if issue.finding != "advice")
 
 
-def build_evidence_sources(*, target, canon, style_sources):
+def build_evidence_sources(*, target, canon, style_sources, manuscript_sources=None):
     """Bounded citation aliases only; every quote remains an original substring.
 
     Structured string leaves use their JSON-encoded inner representation because
@@ -197,6 +197,8 @@ def build_evidence_sources(*, target, canon, style_sources):
             chunks(kind, ref, "$raw", original, original)
         if len(registry) == before:
             chunks(kind, ref, "$raw", original, original)
+    for ref, text in (manuscript_sources or {}).items():
+        source("manuscript", ref, text)
     for ref, text in style_sources.items():
         source("style", ref, text)
     for fact in canon.facts:
@@ -230,9 +232,12 @@ def resolve_evidence_sources(payload, registry, *, registry_id=None):
     return resolved
 
 
-def semantic_review_output_schema(*, registry, registry_id):
+def semantic_review_output_schema(*, registry, registry_id, include_manuscript=False):
     """Model-facing transport shape only; local parsing/grounding remain authoritative."""
     schema = SemanticReviewOutput.model_json_schema()
+    if not include_manuscript:
+        kinds = schema["$defs"]["GenerationReviewEvidence"]["properties"]["kind"]["enum"]
+        kinds.remove("manuscript")
     schema["properties"]["evidence_registry_id"] = {"type": "string", "const": registry_id}
     schema["required"].append("evidence_registry_id")
     evidence = schema["$defs"]["GenerationReviewIssue"]["properties"]["evidence"]
@@ -364,6 +369,7 @@ class SemanticReviewService:
         banned_phrases: list[str] | tuple[str, ...] = (), preset_text: str = "",
         author_brief: str | None = None,
         narrative_constraint: str | None = None,
+        manuscript_sources: dict[str, str] | None = None,
         missing_context: list[str] | tuple[str, ...] = (),
     ) -> GenerationReviewReport:
         if target.project_id != canon.project_id or target.scene_id != canon.scene_id:
@@ -382,6 +388,9 @@ class SemanticReviewService:
             sum(len(s) for s in (*style_rubric, *banned_phrases)) + len(preset_text) > 20000
         ):
             raise ContractError("Review style input exceeds the allowed budget.")
+        if manuscript_sources and (target.purpose != "scene" or len(manuscript_sources) != 1
+                or any(not isinstance(v, str) or not v or len(v) > 1500 or len(k) > 200 for k, v in manuscript_sources.items())):
+            raise ContractError("Invalid preceding manuscript evidence.")
         rubric = tuple(style_rubric)
         banned = tuple(p for p in banned_phrases if p)
         style_sources = {f"rubric:{i}": text for i, text in enumerate(rubric)}
@@ -423,7 +432,7 @@ class SemanticReviewService:
         else:
             try:
                 evidence_sources, registry_coverage = build_evidence_sources(
-                    target=target, canon=canon, style_sources=style_sources)
+                    target=target, canon=canon, style_sources=style_sources, manuscript_sources=manuscript_sources)
                 evidence_registry_id = new_id("review_request")
                 wire_target, plan_content = review_wire_target(target)
                 called = True
@@ -431,11 +440,15 @@ class SemanticReviewService:
                     model=self.model, temperature=0.0,
                     max_tokens=completion_budget(self.provider, 8000, thinking_allowance=65536),
                     messages=[
-                        LLMMessage(role="system", content=_system_prompt(target.output_language, target.purpose, narrative_constraint=narrative_constraint)),
+                        LLMMessage(role="system", content=_system_prompt(
+                            target.output_language, target.purpose,
+                            narrative_constraint=narrative_constraint,
+                            include_manuscript=bool(manuscript_sources))),
                         # Preserve a stable source prefix; canonical_json remains for all hashes.
                         LLMMessage(role="user", content=json.dumps({
                             "canon": canon.model_dump(),
                             "style_sources": style_sources,
+                            **({"manuscript_sources": manuscript_sources} if manuscript_sources else {}),
                             "plan_content": plan_content,
                             "target": wire_target,
                             "required_dimensions": list(REVIEW_DIMENSIONS),
@@ -443,7 +456,8 @@ class SemanticReviewService:
                             "evidence_sources": evidence_sources,
                             "evidence_registry_coverage": registry_coverage,
                             "output_schema": semantic_review_output_schema(
-                                registry=evidence_sources, registry_id=evidence_registry_id),
+                                registry=evidence_sources, registry_id=evidence_registry_id,
+                                include_manuscript=bool(manuscript_sources)),
                             "evidence_registry_id": evidence_registry_id,
                         }, ensure_ascii=False, separators=(",", ":"))),
                     ],
@@ -452,7 +466,7 @@ class SemanticReviewService:
                 if len(response.content) > 80000:
                     raise ValueError("review_output_too_large")
                 output = SemanticReviewOutput.model_validate(resolve_evidence_sources(json.loads(response.content), evidence_sources, registry_id=evidence_registry_id))
-                _validate_output(output, target=target, canon=canon, style_sources=style_sources)
+                _validate_output(output, target=target, canon=canon, style_sources=style_sources, manuscript_sources=manuscript_sources)
                 validate_generated_output_language(
                     output_language=target.output_language,
                     fields=review_language_fields({"summary": output.summary, **{
@@ -524,7 +538,7 @@ def _evidence_fingerprint(canon):
     return content_hash(canonical_json(canon.model_dump()))
 
 
-def _validate_output(output, *, target, canon, style_sources):
+def _validate_output(output, *, target, canon, style_sources, manuscript_sources=None):
     if len(set(output.dimensions_checked)) != len(output.dimensions_checked):
         raise ValueError("duplicate_dimensions")
     if len({i.id for i in output.issues}) != len(output.issues):
@@ -539,7 +553,7 @@ def _validate_output(output, *, target, canon, style_sources):
         if issue.dimension == "style_constraint":
             if "style" not in kinds:
                 raise ValueError("missing_style_evidence")
-        elif issue.finding != "advice" and "canon" not in kinds:
+        elif issue.finding != "advice" and "canon" not in kinds and "manuscript" not in kinds:
             target_quotes = {e.quote for e in issue.evidence if e.kind == "target"}
             if target.purpose != "plan" or len(target_quotes) < 2:
                 raise ValueError("missing_canon_or_internal_pair_evidence")
@@ -548,6 +562,8 @@ def _validate_output(output, *, target, canon, style_sources):
                 source = target.text if evidence.ref == target.target_id else ""
             elif evidence.kind == "canon":
                 source = sources.get(evidence.ref, "")
+            elif evidence.kind == "manuscript":
+                source = (manuscript_sources or {}).get(evidence.ref, "")
             else:
                 source = style_sources.get(evidence.ref, "")
             if evidence.quote not in source:
@@ -556,7 +572,18 @@ def _validate_output(output, *, target, canon, style_sources):
         raise ValueError("revision_requires_evidence")
 
 
-def _system_prompt(language, purpose="scene", *, narrative_constraint=None):
+def _system_prompt(language, purpose="scene", *, narrative_constraint=None, include_manuscript=False):
+    grounding = (
+        "For a manuscript-to-manuscript discrepancy, use an exact target quote and an exact "
+        "supplied manuscript quote with kind=manuscript and its supplied ref. manuscript_sources "
+        "contains only an explicitly selected preceding Draft excerpt. It cannot override Graph "
+        "truth, grant permission or establish character knowledge. Narrative order does not prove "
+        "world chronology. Omission in the excerpt is not a required gap. For other nonstyle "
+        "issues use an exact target quote plus an exact canon quote with a supplied canon ID. "
+        if include_manuscript and purpose == "scene" else
+        "For scene review every nonstyle issue needs an exact target quote plus an exact canon "
+        "quote with a supplied canon ID. "
+    )
     disclosure = 'When style_sources.narrative_disclosure_policy is supplied, also check its reader presentation and scene disclosure permissions; a character knowing a fact does not itself permit revealing it to the reader. These are author intent constraints, not new canon or proof that an expected inference has occurred. ' if narrative_constraint is not None else ""
     base = (
         "You are a continuity and style reviewer of ONE exact saved fiction version. "
@@ -588,8 +615,7 @@ def _system_prompt(language, purpose="scene", *, narrative_constraint=None):
         'foreshadowing|causality|pov|style_constraint","severity":"low|medium|high|critical",'
         '"finding":"contradiction|required_gap|advice",'
         '"description":"...","suggestion":"...","evidence":[{"source_id":"exact supplied evidence_sources key"}]}]}. '
-        "For scene review every nonstyle issue needs an exact target quote plus an exact canon "
-        "quote with a supplied canon ID. "
+        f"{grounding}"
         "Follow the supplied output_schema exactly for the accepted JSON shape; additional fields such as status_reason are not supported. "
         "The schema describes transport shape only; all evidence, scope, coverage and semantic rules still apply. "
         "PREFER evidence entries containing ONLY {\"source_id\":\"an exact supplied evidence_sources key\"}. "

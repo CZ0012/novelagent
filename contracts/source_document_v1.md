@@ -346,3 +346,63 @@ Legacy structure proposals containing only opaque `imported_document` refs do
 not establish Source Store identity or exact prose spans. Clients must not invent
 those links, treat summaries as manuscript text, or assign an entire imported
 novel to a selected scene. Explicit selection and adoption/generation are required.
+
+## Local assembled manuscript intake
+
+For a single ready same-project, same-language Source on the local JSON or memory
+backend, `GET /projects/{project_id}/sources/{source_id}/manuscript` requires
+read permission and scans the entire extracted text without a provider. It
+returns chapter titles, UTF-16 body ranges, character counts, empty/marked
+flags, source revision/checksum, a fingerprint, suggested written count and
+any completed stage. An unchanged scan has no side effects. Recognized chapter
+headings occupy their own lines. Volume separators and front matter stay in
+the Source. Without a chapter heading the entire file is offered as one chapter.
+Do not silently clip at the 500-chapter limit or copy a body over 200,000
+characters. The older structure analyzer still bounds input to 40,000 characters
+and reports detected input or chapter/scene clipping through `truncated`.
+
+Both mutations require full permission and recompute the fingerprint from the
+project, source ID, update time, checksum, language, title, full extracted text
+digest and exact ordered index. There are two distinct explicit author decisions.
+
+1. `POST .../manuscript/structure` with `fingerprint`, `reviewer` and
+   `confirm_structure=true` approves the previewed outline. Persist the exact
+   non-prose Proposal, record the review and reuse the normal project structure
+   apply path. Create one Scene per Chapter in an empty outline. Reopening the
+   same completed intake reuses its verified structure. A foreign outline is a
+   conflict. Do not infer world time from the reading order.
+2. `POST .../manuscript/drafts` with `fingerprint`, `expected_version` of that
+   applied Proposal, `written_chapters` and `confirm_verbatim=true` adopts only
+   the explicitly selected prefix. Skip empty bodies and exclude all following
+   bodies, including nonempty text below planned headings. Preserve exact text,
+   line breaks, hashes, UTF-16 ranges and proposal/source provenance. Check
+   every destination before committing one Draft batch. Do not replace a
+   preexisting Draft or rewind an author edit on retry. No canon writes occur
+   during this second step. The two stages do not share a crash transaction.
+
+Folder selection of one combined TXT only stages the checkboxes. It cannot
+import, send to a model or change a saved manifest before confirmation.
+Historical drafts remain separate. Other files do not enter the indexed book.
+
+## Local editor recovery
+
+`GET /projects/{project_id}/scenes/{scene_id}/editor-recovery` reads the
+workspace-scoped pending buffer under read permission. POST requires
+`read_generate`, the workspace identifier and the same project/scene scope.
+The payload holds the nullable baseline Draft ID/version, text, summary and
+optional clear flag. Keep one recovery buffer per scene, in a separate local
+SQLite database or memory for the demo. Only a clean editor on the matching
+baseline may restore it by explicit author action. Save and deliberate discard
+clear the buffer. No recovery action writes a Draft, Graph, Source or Proposal
+or submits prose for inference. Debounced writes are best effort.
+
+## Author-selected narrative evidence
+
+See [narrative_memory_v1](narrative_memory_v1.md). Only explicitly selected
+ready references with exact project language may enter local source recall.
+A document uses a distinct source_document pin with stable ID, updated_at,
+binary checksum, extracted-text digest and excerpt coordinates. It has no
+invented Draft ID. Cross-project access also requires a live grant to the
+target project. Archive, revision, language mismatch or revocation blocks
+subsequent use. Search is local. Model input is a separately selected,
+revalidated exact excerpt.

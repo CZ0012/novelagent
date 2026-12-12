@@ -438,6 +438,15 @@ content edits cannot race an accepted apply.
 
 ## Structure apply validation and repeat requests
 
+An author-confirmed local manuscript index from `source_document_v1` uses the
+same reviewed `project_structure_draft` boundary. The source ref pins an index
+fingerprint and the reviewed body holds only ordered chapter and scene metadata.
+One application records all newly derived graph refs in one Proposal revision.
+Consumers must read the returned version. Older per-node revision histories
+remain valid. Copying exact prose requires a separate explicit source adoption.
+The optional `previous_scene_excerpt` source ref in `agent_runtime_v1` identifies
+noncanon preceding evidence and cannot supply the target Draft for editing.
+
 Before applying an accepted project structure, the API checks every proposed Chapter, Scene and expected relationship ID for incompatible existing records, including archived nodes and relation collisions. A predictable target conflict must fail before any graph node, relationship, event or derived reference is created. Applies are serialized within one API process. A fully applied structure may return its original derived nodes on a retry carrying the original expected version only after validating the complete graph structure and recorded derived references; a partial or mismatched structure remains a conflict. This preflight does not provide a cross-store hard-crash transaction guarantee.
 
 For a first application, the API also validates the normalized narrative fields
@@ -571,3 +580,12 @@ Only accepted interval proof may supply automatic world precedence. Existing
 structure nodes/edges remain source-Proposal/version and creation-event bound,
 including when an operator supplied a custom source_ref; they cannot silently
 fall through to manual-authority treatment.
+
+## Reference writing evidence
+
+A reference_writing source pins the local run and input fingerprint.
+style_statistics pins the ID, version, scene and digest of a selected style
+Draft. style_excerpt, character_usage and preceding_evidence pin individual
+bounded passages. A possible kinship issue is preceding evidence, never a
+fact or permission. Use the ordinary scene_draft review and adoption gates.
+See [manuscript references v1](manuscript_references_v1.md).

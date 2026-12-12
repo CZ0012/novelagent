@@ -124,7 +124,8 @@ class RuleBasedContinuityChecker:
 
         for boundary in context_pack.knowledge_boundaries:
             for secret_id in boundary.does_not_know:
-                if secret_id.lower() in lowered_text:
+                quote = _explicit_knowledge_quote(context_pack, draft.text, boundary.character_id, secret_id)
+                if quote is not None:
                     issues.append(
                         ContinuityIssue(
                             id=new_id("issue"),
@@ -139,8 +140,10 @@ class RuleBasedContinuityChecker:
                                 EvidenceItem(
                                     kind="draft_text",
                                     ref=draft.id,
-                                    quote=secret_id,
-                                    note="Secret ID appears in draft text.",
+                                    quote=quote,
+                                    note=localized(context_pack.output_language,
+                                        zh="有限规则匹配到明确角色、获知措辞和正典秘密内容；不涵盖所有语义表达。",
+                                        en="A bounded rule matched an explicit actor, knowledge claim and canon secret; not all semantic expressions are covered."),
                                 )
                             ],
                             suggestion=(
@@ -249,8 +252,8 @@ class RuleBasedContinuityChecker:
             status=status,  # type: ignore[arg-type]
             summary=localized(
                 context_pack.output_language,
-                zh="未发现连续性问题。" if not issues else f"发现 {len(issues)} 个问题。",
-                en="No continuity issues found."
+                zh="本地规则未发现问题。此次检查仅覆盖可识别的表达，未调用模型审阅全文。" if not issues else f"发现 {len(issues)} 个问题。",
+                en="No local rule patterns matched. This check covers limited wording and does not run a semantic review."
                 if not issues
                 else f"Found {len(issues)} issue(s).",
             ),
@@ -622,6 +625,51 @@ class RuleBasedContinuityChecker:
         if context_pack.style_constraints.banned_patterns:
             dimensions.append("style_constraint")
         return dimensions
+
+
+def _explicit_knowledge_quote(
+    pack: ContextPack, text: str, character_id: str, secret_id: str
+) -> str | None:
+    """Recognize only bounded explicit claims, never ID occurrence alone.
+
+    Canon entities are the checker's existing authorized snapshot, not a new
+    Writer disclosure or a graph query. Exact predicates deliberately trade
+    recall for inspectable evidence; paraphrase needs separate semantic review.
+    """
+    entities = {item.get("id"): item for item in pack.canon_entities}
+    properties = entities.get(character_id, {}).get("properties", {})
+    aliases = properties.get("aliases")
+    names = [character_id, properties.get("name"), *(aliases if isinstance(aliases, list) else [])]
+    names = [name for name in names if isinstance(name, str) and name]
+    secret = entities.get(secret_id, {}).get("properties", {})
+    claims = [secret_id]
+    content = secret.get("content")
+    if isinstance(content, str):
+        content = content.strip().rstrip("。.!！")
+        # Do not infer a subject from arbitrary descriptions or multi-sentence prose.
+        if content and not re.search(r"[。.!！?？\n]", content):
+            claims.append(content)
+            for name in names:
+                if content.startswith(name) and len(content) > len(name):
+                    claims.append("自己" + content[len(name):])
+    actor = "(?:" + "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True)) + ")"
+    claim = "(?:" + "|".join(re.escape(value) for value in sorted(set(claims), key=len, reverse=True)) + ")"
+    # No wildcard between actor and claim: negated, hypothetical, suspected or
+    # believed claims must not accidentally become definitive knowledge.
+    grammar = (
+        rf"{actor}(?:(?:终于|已经|忽然|突然|早已|确实|现在|才))*"
+        rf"(?:得知|知道|明白|确认|确信|意识到|发现)[，,：:\s]*{claim}"
+        rf"|{actor}\s+(?:(?:suddenly|finally|already|now)\s+)*"
+        rf"(?:knows|learns|realizes|discovers|confirms)\s+(?:that\s+)?{claim}"
+    )
+    for sentence in re.finditer(r"[^。.!！?？\n]+", text):
+        if sentence.end() < len(text) and text[sentence.end()] in "?？":
+            continue
+        candidate = sentence.group(0).strip()
+        match = re.fullmatch(grammar, candidate, flags=re.IGNORECASE)
+        if match:
+            return match.group(0)
+    return None
 
 
 def _localize_issue(issue: ContinuityIssue) -> ContinuityIssue:

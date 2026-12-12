@@ -379,3 +379,39 @@ Use gated synthetic providers and isolated UI tests to observe text and tool act
 
 Check project inventory against allowed public metadata, source pin scope, folder selection cancellation, restart, changed or missing files, and safe recovery from partial imports. Verify release assets with a synthetic workspace.
 Verify independent chat on an empty installation, two separate book chats, complete-history linking across a restart, and no implicit project or cross-scope model access.
+
+## SG-043 Local manuscript continuation
+
+Follow source_document_v1, proposal_artifact_v1, generation_review_v1,
+continuity_report_v1 and agent_runtime_v1. Keep whole-source local chapter scans,
+confirmed empty-outline structure and exact initial Draft adoption separate.
+Check the complete source revision, include only the chosen written prefix and
+preserve the rest as source-only material. Do not promote edited text, rule
+matches or preceding excerpts to canon. Respect one batch of derived refs.
+Local editor recovery is workspace/project/scene/baseline scoped and opt-in to
+restore. No prose in browser storage. Ordinary rule checks cover only explicit
+wording. Scene review freshness includes the immediate previous Draft even with
+no excerpt attached. Author opt-in and exact pins apply separately to review
+and unprotected empty-scene writing. Maintain the 1,500-character bound, distinct
+manuscript evidence and previous_scene_excerpt provenance. Never use them as
+a target baseline or a protected Writer grant. Keep default and PLAN prompts
+unchanged. Test only with isolated projects and synthetic public fixtures.
+
+## SG-044 Narrative memory
+
+Follow contracts/narrative_memory_v1.md and the related authoring, runtime and
+source contracts. Author recall may search preceding local saved Drafts, and
+only explicitly selected same-language references or current cross-project
+grants. Local index and hypotheses confer no Graph truth, world time, character
+knowledge or Writer permission. Keep adjacent high-scoring evidence even if it
+fills the entire primary list. Optional other-chapter matches occupy a separate
+bounded disclosure. Model ranking and Main attachment are independent explicit
+choices limited to eight exact spans. Preserve scene and source scope, receipt
+version and hash checks and replay resistance. Verify revocation, stale pins,
+trigger lifecycle, direct/causal impact and actual provider-bound inputs in
+isolated tests. Keep private trial outputs and all workspaces out of Git.
+
+## SG-045 manuscript references
+
+Follow contracts/manuscript_references_v1.md and contracts/narrative_memory_v1.md.
+Test stale references, project and scene isolation, independent role inputs, prior-only relationship evidence, replay and checkpoint integrity. Distinguish synthetic tests, real model trials, signed assets and installed builds.

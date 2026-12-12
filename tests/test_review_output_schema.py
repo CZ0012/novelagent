@@ -13,9 +13,18 @@ from test_semantic_review import target, payload, issue, Replay
 from test_semantic_review_wire import target as plan_target, canon as plan_canon
 
 
-def test_model_facing_schema_retains_parser_shape_with_only_exact_transport_variants():
+@pytest.mark.parametrize("include_manuscript", [False, True])
+def test_model_facing_schema_retains_parser_shape_with_only_exact_transport_variants(include_manuscript):
     base = SemanticReviewOutput.model_json_schema()
-    schema = semantic_review_output_schema(registry={"E1": {}, "E2": {}}, registry_id="request-a")
+    schema = semantic_review_output_schema(
+        registry={"E1": {}, "E2": {}}, registry_id="request-a",
+        include_manuscript=include_manuscript,
+    )
+    # Only the explicitly enabled request may advertise prior prose as evidence.
+    kinds = schema["$defs"]["GenerationReviewEvidence"]["properties"]["kind"]["enum"]
+    declared = base["$defs"]["GenerationReviewEvidence"]["properties"]["kind"]["enum"]
+    assert declared == ["target", "canon", "style", "manuscript"]
+    assert kinds == (declared if include_manuscript else ["target", "canon", "style"])
     assert schema["additionalProperties"] is False
     assert schema["required"] == [*base["required"], "evidence_registry_id"]
     assert schema["properties"]["evidence_registry_id"] == {"type": "string", "const": "request-a"}
@@ -32,6 +41,8 @@ def test_model_facing_schema_retains_parser_shape_with_only_exact_transport_vari
     original["required"].remove("evidence_registry_id")
     original["$defs"]["GenerationReviewIssue"]["properties"]["evidence"]["items"] = items[0]
     original["$defs"]["GenerationReviewIssue"].pop("allOf")
+    if not include_manuscript:
+        original["$defs"]["GenerationReviewEvidence"]["properties"]["kind"]["enum"].append("manuscript")
     assert original == base
     assert base["additionalProperties"] is False
     assert all(v["additionalProperties"] is False for v in schema["$defs"].values())

@@ -120,6 +120,27 @@ Quotes should be short and review-oriented.
 - `blocked` should be used when required canon or context is missing.
 - If a report cites graph state, it must include stable graph IDs.
 
+## Deterministic local rule scope
+
+The rule checker is a zero-model, bounded pattern check against its supplied
+Context Pack snapshot. A `pass` means none of those implemented patterns fired;
+its clean summary must state that this does not establish model semantic review
+or overall literary continuity. `checked_dimensions` identifies rule families
+attempted, not complete semantic coverage of those dimensions. The language rule
+checks frozen language metadata, not a general natural-language classifier.
+
+Knowledge-boundary rules require a named canonical actor, an explicit bounded
+knowledge assertion, and an exact secret ID or canonical `content` predicate.
+For Chinese self-reference, a predicate beginning with that actor's canonical
+name may replace that subject with `自己`. Negation, suspicion, belief, questions,
+hypotheticals and bare secret mentions are not affirmative knowledge matches.
+Other paraphrases or implicit inference remain outside this rule's coverage.
+Issue quotes preserve the actual matched Draft span and bind the relevant
+character and secret IDs; a secret mention alone must not accuse every unknown
+character. These checker-only canonical inputs do not authorize disclosure to
+Writer. Required `must_include` literals and forbidden literal constraints remain
+separate checks; semantic review stays a separately authorized model workflow.
+
 ## Minimal Example
 
 ```json

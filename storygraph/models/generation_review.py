@@ -55,7 +55,7 @@ class CanonSnapshot(FrozenReviewModel):
 
 
 class GenerationReviewEvidence(FrozenReviewModel):
-    kind: Literal["target", "canon", "style"]
+    kind: Literal["target", "canon", "style", "manuscript"]
     ref: str = Field(min_length=1, max_length=200)
     quote: str = Field(min_length=1, max_length=500)
 
@@ -109,6 +109,7 @@ class GenerationReviewReport(FrozenReviewModel):
     canon_fingerprint: str
     canon_evidence_fingerprint: str
     style_fingerprint: str
+    previous_scene_evidence: dict | None = None
     status: ReportStatus
     summary: str
     issues: tuple[GenerationReviewIssue, ...] = ()

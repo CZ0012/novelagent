@@ -1,6 +1,6 @@
 # StoryGraph Agent
 
-<a href="#user-content-readme-zh"><kbd>　简体中文　</kbd></a>　<a href="#user-content-readme-en"><kbd>　English　</kbd></a>　·　<a href="https://github.com/CZ0012/novelagent/releases/tag/v0.4.2">Windows v0.4.2</a>
+<a href="#user-content-readme-zh"><kbd>　简体中文　</kbd></a>　<a href="#user-content-readme-en"><kbd>　English　</kbd></a>　·　<a href="https://github.com/CZ0012/novelagent/releases/tag/v0.5.0">Windows v0.5.0</a>
 
 <details name="readme-language" open>
 <summary><strong>中文 · 点击展开 / 切换语言</strong></summary>
@@ -14,9 +14,9 @@
 
 StoryGraph Agent 是中文优先的本地小说写作工作台：**上方读写作品，下方与常驻主 Agent 对话**。主 Agent 把灵感、素材和反馈组织成待审设计，再协助规划、写作、修订与连续性检查。结构化图谱保存正典，草稿和推测保持隔离，作者决定什么进入作品与正典。
 
-**Windows v0.4.2**：[下载与发布说明](https://github.com/CZ0012/novelagent/releases/tag/v0.4.2) · [最新发布](https://github.com/CZ0012/novelagent/releases/latest)。桌面版在 **设置 → 版本与更新** 检查和安装签名更新；浏览器版提供安装器下载入口。安装器、`setup.exe.sig` 和 `latest.json` 构成 Windows updater 通道。Tauri 更新签名与 Windows Authenticode 签名不同；本项目尚未提供后者。更新困难时参阅[Windows 更新恢复](docs/windows-update-recovery.md)。
+**Windows v0.5.0**：[下载与发布说明](https://github.com/CZ0012/novelagent/releases/tag/v0.5.0) · [最新发布](https://github.com/CZ0012/novelagent/releases/latest)。桌面版在 **设置 → 版本与更新** 检查和安装签名更新；浏览器版提供安装器下载入口。安装器、`setup.exe.sig` 和 `latest.json` 构成 Windows updater 通道。Tauri 更新签名与 Windows Authenticode 签名不同；本项目尚未提供后者。更新困难时参阅[Windows 更新恢复](docs/windows-update-recovery.md)。
 
-点「新聊天」即可独立聊天，也可以在一本书下单独开新会话。独立对话可关联到作品，并带上完整历史。主 Agent 可以介绍当前作品、资料目录和可读范围，并给出打开资料或作品文件夹的入口。Windows 桌面支持从已有文稿目录开始，核对正文、设定、旧稿及待判断文件，再将选中的文稿导入项目。下次打开作品时可以查看文件变化。[0.4.2 验收记录](docs/acceptance-0.4.2.md)
+点「新聊天」即可独立聊天，也可以在一本书下单独开新会话。独立对话可关联到作品，并带上完整历史。主 Agent 可以介绍当前作品、资料目录和可读范围，并给出打开资料或作品文件夹的入口。Windows 桌面支持从已有文稿目录开始，核对正文、设定、旧稿及待判断文件，再将选中的文稿导入项目。下次打开作品时可以查看文件变化。[0.5.0 验收记录](docs/acceptance-0.5.0.md) · [0.4.2 验收记录](docs/acceptance-0.4.2.md)
 
 ### 回到写作现场
 
@@ -24,11 +24,43 @@ StoryGraph Agent 是中文优先的本地小说写作工作台：**上方读写�
 
 在 **作品资料 → 项目笔记** 写下长期协作指令。主 Agent 可在正常对话中记录偏好、作者决定和待定灵感。每条记忆能查看原消息、修改或撤回。重新打开作品可恢复上次章场和会话，角色与 Writer 仍按本场授权获取信息。
 
-### 本地开发中的实时对话
+### 实时对话
 
 输入框旁的「思考强度」按当前主 Agent 连接和模型列出可用档位。工作台会显示处理状态、服务商发出的思考信号、正在使用的工具及逐段到达的答复。断线后可刷新查看已保存的会话。流式和历史回复均支持加粗显示。
 
-本地开发版的文件核对清单在导入成功后自动收起，资料库随即打开一份已确认的文稿。拖动清单、阅读区或主 Agent 之间的分隔条可调整空间；双击恢复默认比例。
+文件核对清单在导入成功后自动收起，资料库随即打开一份已确认的文稿。拖动清单、阅读区或主 Agent 之间的分隔条可调整空间；双击恢复默认比例。
+
+### 从合订稿接着写（0.5.0）
+
+1. 用「打开作品文件夹」新建作品。多份旧稿并存时，在合订 TXT 旁点「只选这份合订稿」，核对后导入。已有空目录作品也可以在资料页直接导入一个文件。
+2. 在资料页打开这份原文，点「分章并接着写」。本地扫描全文，不调用模型。核对标题、原文片段和「正文写到」。末尾连续的空章或带「（未）」等标记的章节默认待写，作者可以调整范围。待写章下即使有文字也只留在资料里。
+3. 先确认创建目录，再确认按原文存入非空章节。每章一个场景。工作台会打开第一个待写章节，全部写完时则打开末章。此时不会自动生成正文。
+4. 写空场景时可以先点「查看上一场结尾」，勾选后才会随本次写作附上所示前文，最多 1,500 字符。受保护写作继续使用已批准的可见范围。语义审阅有自己的勾选框，前文变更会使相关旧报告失效。
+
+适用于本地 JSON 或内存后端，一次一份同语言合订稿，目录须为空，写入需要完整权限。标题请单独成行，例如「第三章 夜航」。最多 500 章，每章正文最多 20 万字符。卷标题、卷首或卷间附文保留在资料中，目录按全文顺序平铺。高级结构分析仍有独立的输入和输出上限。
+
+未保存正文和摘要会暂存于本地编辑恢复区。重开时可手动恢复或丢弃，正式草稿仍需保存。突发断电或进程终止可能丢失最近约 400 毫秒及尚未完成传输的编辑。
+
+### 叙事记忆（0.5.0）
+
+在正文上方点「叙事记忆」，也可以从项目笔记进入。选择目标场景，输入创作意图、载入场景计划或选择「用本场已存全文检查」。本地搜索只查本场之前的正文，默认按相关度保留最有用的片段，允许多条来自同一章。「另看其他章节的线索」单列至多三条候选。可另选同语言的设定资料。所选资料可能包含后续内容，请核对版本。
+
+「伏笔簿」记录作者的计划和触发词，可绑定本书已保存正文版本。改动前文后，重新查询可看到失效提醒。影响分析区分有明确依赖的章节和仅有相似措辞的章节。共享资料需要来源作品明确授权具体版本，接收方还要选择使用。可撤销将来的访问，已生成的对话和引用会保留。
+
+搜索无需模型。勾选后可以单独请讨论模型排序，或通过「本轮给主 Agent」暂存至多八段供下一轮发送。两种操作分别决定，排序会单独调用一次模型。它们不授予角色或 Writer 新权限。关键词、有限概念词表和图谱关系都可能遗漏线索，检索结果及模型意见须由作者核对。
+
+本地工作区的 `narrative_memory.sqlite` 存有明文检索片段、作者伏笔和共享授权，备份时须与其他工作区数据一起保存。详见[叙事记忆契约](contracts/narrative_memory_v1.md)。
+
+### 查人物用例和参照写作（0.5.0）
+
+1. 启动 API 或桌面版。后台会自动索引当前已保存的正文，修改后按版本更新。建索引、查用例和预览均在本机完成。
+2. 光标放到名字里，点「查找人物用例」。可按台词、动作、提及、受话者筛选，点开原文核对归属。别名和归属修正只对本书索引生效。
+3. 在「人物与文风 → 参照写作」输入本场要求。已有正文时使用保存版。只有标题时，可以选之前核对过的同一合订稿，取出对应章节的原始文字当底稿。可添加多个前文章节范围作为文风参照。系统统计所选范围的段落分布并抽取最多六段原文。
+4. 预览人物、旧例、可能冲突的称呼、模型和调用次数。确认后主 Agent 策划，最多四位角色各自推演，由一位 Writer 成文。查看提案、逐人推演和段落节奏，自行决定是否采纳。受保护场景继续使用主 Agent 的受审写作流程。
+
+默认使用作品配置。另行准备的本机开发版可显式选用 Codex 已登录的 ChatGPT 套餐。此选择只适用于本次参照写作，不修复或替换 StoryGraph 的独立登录。登录失败时只提供页面上的诊断代码，请勿发送回调网址。生成中断请先打开相同预览检查状态。结果不明可能已计入用量，明确授权后才能继续。输入、模型或版本变化时旧检查点不可复用。
+
+本地 `references.sqlite` 保存人物用例和校正，`proposals.sqlite` 保存模型公开回复、待审提案和进度，均应按私稿备份。[参照写作契约和 CLI 试写说明](contracts/manuscript_references_v1.md)列出了调用范围和限制。
 
 ### 从灵感到已审草稿
 
@@ -122,9 +154,9 @@ Graph Store 是正典真相源。生成正文、摘要、导入文档和模型�
 
 StoryGraph Agent is a Chinese-first local fiction workbench: **read and write above, talk to the persistent Main Agent below**. The Main Agent turns ideas, selected materials and feedback into reviewable designs, then helps with planning, prose, revision and continuity checks. A structured graph holds canon; drafts and hypotheses stay separate, and the author decides what enters the manuscript and canon.
 
-**Windows v0.4.2**: [Downloads and release notes](https://github.com/CZ0012/novelagent/releases/tag/v0.4.2) · [Latest release](https://github.com/CZ0012/novelagent/releases/latest). In the desktop app, use **Settings → Version & Updates** to check and install signed updates; browsers offer an installer download. The installer, `setup.exe.sig` and `latest.json` form the Windows updater channel. Tauri updater signing is separate from Windows Authenticode signing; the latter is not provided. See [Windows update recovery](docs/windows-update-recovery.md) if an update fails.
+**Windows v0.5.0**: [Downloads and release notes](https://github.com/CZ0012/novelagent/releases/tag/v0.5.0) · [Latest release](https://github.com/CZ0012/novelagent/releases/latest). In the desktop app, use **Settings → Version & Updates** to check and install signed updates; browsers offer an installer download. The installer, `setup.exe.sig` and `latest.json` form the Windows updater channel. Tauri updater signing is separate from Windows Authenticode signing; the latter is not provided. See [Windows update recovery](docs/windows-update-recovery.md) if an update fails.
 
-Start a standalone conversation or open a new chat under a particular book. Link an independent chat to a book to bring over its entire history. Ask the Main Agent what is in the project and which text it can read. On Windows, open a work folder from chat, review suggested manuscript, setting and older-draft files, then import your selection. Reopen the project to check for file changes. [0.4.2 verification](docs/acceptance-0.4.2.md)
+Start a standalone conversation or open a new chat under a particular book. Link an independent chat to a book to bring over its entire history. Ask the Main Agent what is in the project and which text it can read. On Windows, open a work folder from chat, review suggested manuscript, setting and older-draft files, then import your selection. Reopen the project to check for file changes. [0.5.0 verification](docs/acceptance-0.5.0.md) · [0.4.2 verification](docs/acceptance-0.4.2.md)
 
 ### Resume your writing desk
 
@@ -132,11 +164,27 @@ Switch between chapters and conversations in the sidebar. Search titles or messa
 
 Open the project notebook to edit instructions and see the preferences, decisions and tentative ideas retained during your conversations. Follow a memory to its original message, edit it or withdraw it. Returning to a project restores the scene and conversation. The Writer and individual characters receive only their own permitted context.
 
-### Live conversation in local development
+### Live conversation
 
 The Main Agent composer offers effort levels for the selected connection and model. Processing, upstream thinking signals, tool activity and incremental replies appear as the turn progresses. Refresh a disconnected turn to read its saved outcome. Live replies and saved history support bold emphasis.
 
-In the local development build, completing a folder import opens a reviewed document in the library and collapses the checklist. Drag the dividers to resize the review, reading and chat areas, or double-click a divider to restore its default.
+Completing a folder import opens a reviewed document in the library and collapses the checklist. Drag the dividers to resize the review, reading and chat areas, or double-click a divider to restore its default.
+
+### Continue an assembled manuscript (0.5.0)
+
+In a project with an empty outline, open one same-language source and choose **Continue a manuscript**. For a works folder with competing files, **Select only this combined manuscript** selects a large manuscript TXT for review. Check headings and the last written chapter. Approve the outline first, then copy exact nonempty chapter bodies into initial drafts. Text below planned headings stays in the source. The editor opens the first planned chapter or the last written one. Local JSON and memory backends support 500 chapters per file and 200,000 characters per chapter. Each heading needs a separate line. Full permission is required for both writes.
+
+For an unprotected blank scene, optionally preview and include up to 1,500 preceding characters. Review has independent consent and tracks the exact predecessor version. Unsaved edits have a local recovery copy with explicit restore and discard. The most recent 400 ms and in-flight changes may be lost after a crash.
+
+### Narrative memory (0.5.0)
+
+Open **Narrative memory** from the editor. Search by intent, plan or exact saved scene. The main results keep strong nearby matches. A separate disclosure offers up to three comparable matches from other chapters. Select reference documents or frozen cross-book grants explicitly. Track author hooks and inspect dependency paths separately from possible matches. Local lookup uses no provider. Optional ranking uses one discussion-model call. Staging up to eight passages for one Main turn is a separate choice. Neither grants additional Writer access. Back up the local plaintext index, author hooks and grants in `narrative_memory.sqlite` with your workspace.
+
+### Find character usages and write with references (0.5.0)
+
+The API and source desktop build index saved manuscripts locally on startup and after saves. Use **Find character usages** on a name to inspect speech, actions, mentions and recipients in context. Corrections apply to the book's index. In **Characters & style → Write with references**, choose an earlier style range and, for an empty chapter, the exact reviewed source if needed. Inspect the selected passages, descriptive rhythm statistics, possible kinship mismatches, models and call count before sending. One planning call, up to four isolated performance calls and one Writer create a pending Proposal. Review it before adopting it. Protected scenes keep their reviewed writing path.
+
+Configured connections are the default. Only an explicitly prepared local development host can additionally offer Codex sign-in. The two sign-ins are independent. If a call is interrupted, inspect its status before deciding whether to authorize continuation. Unknown outcomes may still count toward usage. Keep the private index, corrections, checkpoints and Proposals with your workspace backup. See the [reference contract and CLI trial](contracts/manuscript_references_v1.md).
 
 ### From idea to reviewed draft
 

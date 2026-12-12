@@ -10,7 +10,7 @@ This repository is being prepared for the StoryGraph Agent project: a long-form 
 
 The project has moved from instruction and contract setup into MVP implementation.
 
-The current source version is 0.4.2 with Main-Agent author collaboration under
+The current source version is 0.5.0 with Main-Agent author collaboration under
 `contracts/authoring_session_v1.md`. Its bounded real author trial is recorded in
 `docs/acceptance-0.3.0.md`. Preserve the distinction between a tested candidate,
 the published release and an author's installed version. Keep author design, explicit Writer permissions,
@@ -23,9 +23,15 @@ integration checks are separate from the earlier 0.3.0 candidate's literary
 trial and from the installed desktop release. See the Main Agent workbench
 section of `contracts/authoring_session_v1.md`.
 
+The 0.5.0 manuscript and narrative workbench is governed by
+contracts/narrative_memory_v1.md and contracts/manuscript_references_v1.md.
+Keep local indexing separate from model dispatch, preserve explicit approval
+and versioned evidence for each recovery, and keep book text, trial outputs
+and machine-specific connection data out of Git and release assets.
+
 Application source files are allowed when they are explicitly aligned with `docs/architecture.md` and the versioned contracts under `contracts/`. Keep implementation scoped to the StoryGraph Agent architecture and preserve the canon safety rules below.
 
-The MVP can run through the local CLI, FastAPI + React/Vite, a source-built Tauri package or the v0.4.2 Windows GitHub Release. Each release ships an NSIS installer, its Tauri updater signature and latest.json. Local build outputs remain ignored. The historical 0.1.16-to-0.2.0 in-app upgrade was verified for both desktop and bundled backend. Report installation checks separately from artifact and download checks.
+The MVP can run through the local CLI, FastAPI + React/Vite, a source-built Tauri package or the v0.5.0 Windows GitHub Release. Each release ships an NSIS installer, its Tauri updater signature and latest.json. Local build outputs remain ignored. The historical 0.1.16-to-0.2.0 in-app upgrade was verified for both desktop and bundled backend. Report installation checks separately from artifact and download checks.
 
 The desktop MVP should keep a Chinese-first UI, hide the managed backend console window in packaged Windows builds, use the root `VERSION` as the release version source, expose a signed in-app update check/install path for Tauri builds, and ship reproducible icon assets under `apps/desktop/src-tauri/icons/`.
 

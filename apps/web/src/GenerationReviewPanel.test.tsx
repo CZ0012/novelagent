@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ProposalArtifact } from "./api";
 import { activateLocale } from "./localization";
-import { GenerationReviewPanel, ReviewFindingBadge, reviewAllowsAdoption, reviewAllowsPlanApplication, reviewMatchesTarget, proposalSemanticReviewBlocked, type GenerationReviewResult, type GenerationReviewTarget } from "./GenerationReviewPanel";
+import { PreviousSceneReviewContext, GenerationReviewPanel, ReviewFindingBadge, reviewAllowsAdoption, reviewAllowsPlanApplication, reviewMatchesTarget, proposalSemanticReviewBlocked, type GenerationReviewResult, type GenerationReviewTarget } from "./GenerationReviewPanel";
 const target: GenerationReviewTarget = { target_type: "proposal", target_id: "proposal-a", expected_version: 4 };
 function result(): GenerationReviewResult {
   return { current: true, report: { contract_version: "generation_review_v1", id: "review-a", project_id: "book", target_type: "proposal", target_id: "proposal-a", target_version: 4, output_language: "zh-CN", target_text_sha256: "text", canon_fingerprint: "canon", canon_evidence_fingerprint: "evidence", style_fingerprint: "style", status: "pass", summary: "已检查所选范围", issues: [], dimensions_checked: ["world_rule"], coverage: { method: "semantic_model", canon_complete: true, target_complete: true, scope: "scene", omitted_unrelated_facts: 3, missing_context: [], limitations: ["仅检查当前场景"] }, created_at: "2026-10-25" } };
@@ -67,4 +67,16 @@ describe("exact semantic review adoption boundary", () => {
     await activateLocale("en-US"); const html = renderToStaticMarkup(<GenerationReviewPanel apiBase="http://localhost" projectId="book" target={target} dirty={false} busy={false} canGenerate={false} modelReady={false} modelLabel="missing" execute={async () => undefined} onReport={() => undefined} />);
     expect(html).toContain("Semantic review"); expect(html).toContain("Neither guarantees finding every contradiction"); expect(html).toMatch(/class="primary" disabled=""/);
   });
+});
+
+
+it("previews exact preceding text with explicit unchecked noncanon consent in both locales", async () => {
+  const context = { previous_scene_evidence: { scene_id: "prior", draft_id: "d-prior", version: 3, text_sha256: "hash", included: false }, excerpt: "确切的结尾。", max_chars: 1500 };
+  for (const locale of ["zh-CN", "en-US"] as const) {
+    await activateLocale(locale);
+    const html = renderToStaticMarkup(<PreviousSceneReviewContext context={context} includePrevious={false} disabled={false} onChange={() => undefined} />);
+    expect(html).toContain("确切的结尾。"); expect(html).toContain("d-prior"); expect(html).not.toContain('checked=""');
+    expect(html).toContain(locale === "zh-CN" ? "不是 Graph 正史" : "not Graph canon");
+    expect(html).toContain(locale === "zh-CN" ? "向模型发送" : "review model call");
+  }
 });

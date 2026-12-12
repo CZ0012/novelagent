@@ -256,3 +256,57 @@ def test_failed_generated_structure_never_saves_a_proposal(tmp_path, monkeypatch
     assert len(provider.requests) == 1
     assert client.get(f"/projects/{project_id}/proposals").json() == proposals_before
     assert settings.graph_path.read_bytes() == graph_before
+
+
+def test_rule_structure_reads_chinese_heading_lines_without_blank_separators():
+    analyzer = RuleBasedProjectStructureAnalyzer(output_language="zh-CN")
+    source = "第一章 起点\n阿竹推开旧城的大门，雨水涌入厅堂。\n第二章：回声\n钟声越过高墙，守卫回过头来。"
+    result = analyzer.analyze(project_id="p", title="测试", source_text=source,
+                              source_language="zh-CN")
+    assert [chapter["title"] for chapter in result.outline["chapters"]] == ["第一章 起点", "第二章：回声"]
+    assert "阿竹" in result.outline["chapters"][0]["summary"]
+    assert "钟声" in result.outline["chapters"][1]["summary"]
+    assert not result.truncated
+
+
+def test_rule_structure_does_not_treat_chapter_mentions_as_headings():
+    source = "第一章里发生的事仍困扰着他。\n他翻开第二章，继续阅读。\n第三章 讲的是旧事，他这样说道。"
+    analyzer = RuleBasedProjectStructureAnalyzer(output_language="zh-CN")
+    result = analyzer.analyze(project_id="p", title="测试", source_text=source,
+                              source_language="zh-CN")
+    assert len(result.outline["chapters"]) == 1
+    assert result.outline["chapters"][0]["title"] == "导入正文结构"
+    assert "第一章里" in result.outline["chapters"][0]["summary"]
+
+
+def test_rule_structure_flags_chapter_cap_even_below_character_cap():
+    source = "\n".join(f"第{index}章 起点\n阿竹踏入城门，守卫随即关上城门。" for index in range(1, 31))
+    analyzer = RuleBasedProjectStructureAnalyzer(output_language="zh-CN", max_chapters=24)
+    result = analyzer.analyze(project_id="p", title="测试", source_text=source,
+                              source_language="zh-CN")
+    assert len(source) < 40000
+    assert len(result.outline["chapters"]) == 24
+    assert result.truncated and result.outline["truncated"]
+    assert json.loads(result.body)["truncated"] is True
+
+
+@pytest.mark.parametrize("extra_chapters,extra_scenes", [(1, 0), (0, 1)])
+def test_structure_model_normalization_reports_chapter_and_scene_omissions(extra_chapters, extra_scenes):
+    payload = chinese_outline()
+    payload["chapters"] = [dict(payload["chapters"][0], scenes=[dict(payload["chapters"][0]["scenes"][0])
+                              for _ in range(2 + extra_scenes)]) for _ in range(2 + extra_chapters)]
+    provider = CapturingProvider(payload)
+    analyzer = LLMProjectStructureAnalyzer(provider=provider, model="synthetic", output_language="zh-CN",
+                                            max_chapters=2, max_scenes_per_chapter=2)
+    result = analyzer.analyze(project_id="p", title="测试", source_text="阿竹返回旧城。", source_language="zh-CN")
+    assert len(result.outline["chapters"]) == 2
+    assert all(len(chapter["scenes"]) == 2 for chapter in result.outline["chapters"])
+    assert result.truncated and result.outline["truncated"]
+    assert len(provider.requests) == 1
+
+
+def test_structure_model_honoring_cap_still_reports_explicit_source_chapters_over_cap():
+    provider = CapturingProvider(chinese_outline())
+    analyzer = LLMProjectStructureAnalyzer(provider=provider, model="synthetic", output_language="zh-CN", max_chapters=1)
+    result = analyzer.analyze(project_id="p", title="测试", source_text="第一章 起点\n阿竹走进旧城。\n第二章 回声\n钟声再次响起。", source_language="zh-CN")
+    assert result.truncated and json.loads(result.body)["truncated"]

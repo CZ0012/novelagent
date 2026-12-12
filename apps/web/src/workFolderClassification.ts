@@ -5,9 +5,10 @@ type Suggestion = {
 };
 
 const chapterHeading = /^(?:#{1,4}\s*)?(?:第[\d〇零一二三四五六七八九十百千万两]+[章回节幕卷]|chapter\s+(?:\d+|[ivxlcdm]+\b)|prologue\b|epilogue\b|序章|楔子|尾声)/i;
-const archive = /旧稿|废稿|废案|弃稿|弃用|作废|备份|存档版|(?:^|[\s_.()/-])(?:old(?:[\s_-]+drafts?)?|backup|archive[d]?|discarded|obsolete)(?:$|[\s_.()/-])/i;
+const archive = /旧稿|废稿|废案|弃稿|弃用|作废|备份|存档版|拆章前|原有\s*word\s*稿|本地历史|(?:^|[\s_.()/-])(?:old(?:[\s_-]+drafts?)?|backup|archive[d]?|discarded|obsolete)(?:$|[\s_.()/-])/i;
 const setting = /设定|世界观|人物小传|人物表|人物卡|角色卡|角色表|势力表|时间线|年表|地理志|大纲|(?:^|[\s_.()/-])(?:lore|worldbuilding|settings?|outline[s]?|timeline|character[\s_-]*(?:sheets?|profiles?|bios?)|story[\s_-]*bible)(?:$|[\s_.()/-])/i;
 const manuscript = /(?:^|\/)(?:正文|章节|正稿|manuscript|chapters?)(?:\/|$)/i;
+const embeddedVolume = /(?:^|[\s_—-])第[\d〇零一二三四五六七八九十百千万两]+卷(?:$|[\s_—-])/;
 
 /** Suggestions stay on the device. A weak signal leaves the decision to the author. */
 export function classifyWorkFile(relativePath: string, excerpt = ""): Suggestion {
@@ -15,7 +16,7 @@ export function classifyWorkFile(relativePath: string, excerpt = ""): Suggestion
   if (archive.test(path)) return { category: "old_draft", reason: "archive" };
   if (setting.test(path)) return { category: "setting", reason: "setting" };
   const name = path.split("/").pop() ?? "";
-  if (manuscript.test(path) || chapterHeading.test(name)) return { category: "manuscript", reason: "chapter" };
+  if (manuscript.test(path) || chapterHeading.test(name) || embeddedVolume.test(name)) return { category: "manuscript", reason: "chapter" };
 
   const lines = excerpt.slice(0, 1600).split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const heading = (lines[0] ?? "").replace(/^#{1,4}\s*/, "");

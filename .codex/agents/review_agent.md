@@ -370,3 +370,39 @@ Distinguish HTTP stream admission from terminal success and verify the actual Ma
 Review safe progress projection from finish.args.message, surrogate decoding, resets, slow and lost observers, and stale profile/model pins. A preview never becomes canon or stored message evidence before canonical acceptance.
 
 Review the existing-manuscript path from chat to folder selection, reversible classification, actual import and returning to the same work. Separate applied results from suggestions and missing files from an incomplete scan.
+
+## SG-043 Local manuscript continuation
+
+Follow source_document_v1, proposal_artifact_v1, generation_review_v1,
+continuity_report_v1 and agent_runtime_v1. Keep whole-source local chapter scans,
+confirmed empty-outline structure and exact initial Draft adoption separate.
+Check the complete source revision, include only the chosen written prefix and
+preserve the rest as source-only material. Do not promote edited text, rule
+matches or preceding excerpts to canon. Respect one batch of derived refs.
+Local editor recovery is workspace/project/scene/baseline scoped and opt-in to
+restore. No prose in browser storage. Ordinary rule checks cover only explicit
+wording. Scene review freshness includes the immediate previous Draft even with
+no excerpt attached. Author opt-in and exact pins apply separately to review
+and unprotected empty-scene writing. Maintain the 1,500-character bound, distinct
+manuscript evidence and previous_scene_excerpt provenance. Never use them as
+a target baseline or a protected Writer grant. Keep default and PLAN prompts
+unchanged. Test only with isolated projects and synthetic public fixtures.
+
+## SG-044 Narrative memory
+
+Follow contracts/narrative_memory_v1.md and the related authoring, runtime and
+source contracts. Author recall may search preceding local saved Drafts, and
+only explicitly selected same-language references or current cross-project
+grants. Local index and hypotheses confer no Graph truth, world time, character
+knowledge or Writer permission. Keep adjacent high-scoring evidence even if it
+fills the entire primary list. Optional other-chapter matches occupy a separate
+bounded disclosure. Model ranking and Main attachment are independent explicit
+choices limited to eight exact spans. Preserve scene and source scope, receipt
+version and hash checks and replay resistance. Verify revocation, stale pins,
+trigger lifecycle, direct/causal impact and actual provider-bound inputs in
+isolated tests. Keep private trial outputs and all workspaces out of Git.
+
+## SG-045 manuscript references
+
+Follow contracts/manuscript_references_v1.md and contracts/narrative_memory_v1.md.
+Review exact proposal and predecessor pins. Separate possible relationship mismatches, descriptive style counts and role options from confirmed story events. Never infer global manuscript quality from one trial.

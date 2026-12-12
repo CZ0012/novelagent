@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
-import { apiGet, apiPost, apiPut, type SourceDocumentImportRequest, type SourceDocumentImportResult } from "./api";
+import { apiGet, apiPost, apiPut, type SourceDocumentImportRequest, type SourceDocumentImportResult, type SourceDocumentSummary } from "./api";
 import { APP_LOCALE } from "./localization";
 import { classifyDocumentFile, extractDocumentFile } from "./documentImport";
 import { classifyWorkFile, type WorkFileCategory } from "./workFolderClassification";
@@ -27,6 +27,17 @@ export function folderRows(scan: FolderScan, manifest: Manifest): Row[] {
 }
 export function folderDecisionPending(row: Row, manifest: Manifest): boolean {
   return !manifest.entries.some(entry => entry.relative_path === row.relative_path && entry.sha256 === row.sha256 && entry.category === row.category && entry.included === row.included);
+}
+export function assembledManuscriptCandidate(row: Row): boolean {
+  return row.supported && row.category === "manuscript" && /\.txt$/i.test(row.name) && row.size >= 32 * 1024;
+}
+/** Staged checklist only: never mutates the reviewed manifest or imports files. */
+export function selectOnlyAssembledManuscript(rows: Row[], selected: Row): Row[] {
+  if (!assembledManuscriptCandidate(selected) || !rows.some(row => row.relative_path === selected.relative_path && row.sha256 === selected.sha256)) return rows;
+  return rows.map(row => ({ ...row, included: row.relative_path === selected.relative_path && row.sha256 === selected.sha256, error: undefined }));
+}
+export function exactFolderSource(sources: SourceDocumentSummary[], path: string, sha256: string): string | undefined {
+  return sources.find(source => source.relative_path === path && source.checksum_sha256 === sha256 && source.extraction_status === "ready")?.id;
 }
 async function nativeFile(identity: Identity, binding: string, file: FolderFile): Promise<File> {
   const response = await invoke<ArrayBuffer | number[]>("work_folder_read", {
@@ -69,6 +80,7 @@ export function WorkFolderPanel({ apiBase, projectId, projectTitle, canWrite, pr
   const [scan, setScan] = useState<FolderScan | null>(null);
   const [manifest, setManifest] = useState<Manifest>({ version: 0, entries: [] });
   const [rows, setRows] = useState<Row[]>([]);
+  const [preferredManuscript, setPreferredManuscript] = useState<{ path: string; sha256: string } | null>(null);
   const [judgment, setJudgment] = useState<{ path: string; sha256: string; filename: string; excerpt: string; sent: boolean; rationale?: string } | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [status, setStatus] = useState("");
   const [title, setTitle] = useState(""), [language, setLanguage] = useState("zh-CN");
@@ -106,7 +118,7 @@ export function WorkFolderPanel({ apiBase, projectId, projectTitle, canWrite, pr
     const nextRows = folderRows(value, saved);
     await suggestContent(nextRows, row => nativeFile(id, value.binding_id, row), epoch);
     if (!current(epoch)) return;
-    createdProject.current = null; setJudgment(null);
+    createdProject.current = null; setJudgment(null); setPreferredManuscript(null);
     setIdentity(id); setScan(value); setManifest(saved); setRows(nextRows);
     setTitle(value.folder_name); setStatus(t.review); setAttach(isReturn || (!canCreate && Boolean(projectId))); setReturning(isReturn);
   }
@@ -168,12 +180,19 @@ export function WorkFolderPanel({ apiBase, projectId, projectTitle, canWrite, pr
     const nextRows = folderRows(value, saved);
     await suggestContent(nextRows, async row => map.get(row.relative_path)!, epoch);
     if (!current(epoch)) return;
-    browserFiles.current = map; createdProject.current = null; setJudgment(null);
+    browserFiles.current = map; createdProject.current = null; setJudgment(null); setPreferredManuscript(null);
     setScan(value); setManifest(saved); setRows(nextRows); setTitle(folder);
     setAttach(!canCreate && Boolean(projectId)); setReturning(false); setStatus(t.review);
   }
   function editRow(path: string, patch: Partial<Row>) {
+    if ("included" in patch || "category" in patch) setPreferredManuscript(null);
     setRows(values => values.map(row => row.relative_path === path ? { ...row, ...patch, error: undefined } : row));
+  }
+  function selectAssembled(row: Row) {
+    if (busy || !canWrite || !assembledManuscriptCandidate(row)) return;
+    setRows(values => selectOnlyAssembledManuscript(values, row));
+    setPreferredManuscript({ path: row.relative_path, sha256: row.sha256 });
+    setStatus(t.onlyAssembledStaged);
   }
   async function previewJudgment(row: Row, epoch: number) {
     const file = desktop && identity && scan ? await nativeFile(identity, scan.binding_id, row) : browserFiles.current.get(row.relative_path);
@@ -238,7 +257,7 @@ export function WorkFolderPanel({ apiBase, projectId, projectTitle, canWrite, pr
           request.relative_path = `work-folder/${scan.binding_id}/${row.relative_path}`;
           const result = await apiPost<SourceDocumentImportResult>(apiBase, `/projects/${encodeURIComponent(target)}/sources`, request);
           if (result.document.extraction_status !== "ready") throw new Error("extraction");
-          sourceId ??= result.document.id;
+          if (!sourceId || (preferredManuscript?.path === row.relative_path && preferredManuscript.sha256 === row.sha256)) sourceId = result.document.id;
           imported++;
         }
         const decision = { relative_path: row.relative_path, sha256: row.sha256, category: row.category, included: row.included };
@@ -254,7 +273,13 @@ export function WorkFolderPanel({ apiBase, projectId, projectTitle, canWrite, pr
     setStatus(failed ? t.partial(imported, failed) : t.done(imported));
     if (failed) setError(t.retry);
     if (!failed || target === projectId) {
-      const first = rows.find(row => row.included && row.supported);
+      const preferred = preferredManuscript && rows.find(row => row.included && row.supported && row.relative_path === preferredManuscript.path && row.sha256 === preferredManuscript.sha256);
+      const first = preferred || rows.find(row => row.included && row.supported);
+      if (preferred && !sourceId) {
+        const listed = await apiGet<{ sources: SourceDocumentSummary[] }>(apiBase, `/projects/${encodeURIComponent(target)}/sources`);
+        if (!current(epoch)) return;
+        sourceId = exactFolderSource(listed.sources, `work-folder/${scan.binding_id}/${preferred.relative_path}`, preferred.sha256);
+      }
       await onImported(target, { imported, failed, sourceId,
         selectedFile: first && { path: `work-folder/${scan.binding_id}/${first.relative_path}`, sha256: first.sha256 } });
     }
@@ -291,11 +316,13 @@ export function WorkFolderPanel({ apiBase, projectId, projectTitle, canWrite, pr
           </>}
         </>}
       </fieldset>
+      {rows.some(assembledManuscriptCandidate) && <p className="work-folder-assembled-hint">{t.assembledHint}</p>}
       <div className="work-folder-table"><table>
         <thead><tr><th>{t.include}</th><th>{t.file}</th><th>{t.category}</th><th>{t.change}</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.relative_path}>
           <td><input type="checkbox" aria-label={`${t.include} ${row.relative_path}`} checked={row.included} disabled={busy || !row.supported || !canWrite} onChange={event => editRow(row.relative_path, { included: event.target.checked })} /></td>
           <td>{row.relative_path}<small>{row.supported ? t.reasons[row.reason as keyof typeof t.reasons] : t.unsupported}</small>{row.error && <small role="alert">{row.error}</small>}
+            {assembledManuscriptCandidate(row) && <button className="work-folder-assembled" type="button" disabled={busy || !canWrite} onClick={() => selectAssembled(row)}>{t.onlyAssembled}</button>}
             {row.supported && row.category === "uncertain" && <button type="button" disabled={busy || !canWrite} onClick={() => void run(epoch => previewJudgment(row,epoch))}>{t.judgePreview}</button>}
           </td>
           <td><select aria-label={`${t.category} ${row.relative_path}`} value={row.category} disabled={busy || !canWrite} onChange={event => editRow(row.relative_path, { category: event.target.value as WorkFileCategory })}>{Object.entries(t.categories).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></td>

@@ -25,6 +25,7 @@ export const zhCN = {
     tauri: "桌面版"
   },
   contentDefaults: {
+    continueManuscript: (title: string) => `结合我选定的材料续写《${title}》，保持原有视角与人物口吻。`,
     genre: "奇幻",
     narrativePov: "第三人称有限视角",
     untitledProposal: "未命名协作草稿",
@@ -287,6 +288,9 @@ export const zhCN = {
       workflowStatusAria: "当前工作流状态"
     },
     library: {
+      memoryTargetMismatch: "请先切到对应场景，再将前文附给主 Agent。",
+      priorExcerptOnly: "仅预览本次附带的前文，不含其他模型输入",
+      analysisLimit: "结构分析最多读取前 40,000 字符，返回最多 24 章、每章 12 场。已有合订稿请优先使用「分章并接着写」。",
       ariaLabel: "项目资料库",
       title: "项目资料库 / 导入",
       summary: (count: number) => `${count} 个项目资料 · 后端持久保存 · 非正典`,
@@ -760,7 +764,7 @@ export const zhCN = {
       sourceSavedAsStyle: (title: string) => `“${title}”已显式保存为风格样本。`,
       sourceSavedAsProposal: (title: string) => `“${title}”已显式保存到协作草稿箱。`,
       sourceStructureCreated: (chapters: number, scenes: number, truncated: boolean) =>
-        `已从项目资料生成 ${chapters} 章、${scenes} 个场景的结构草稿${truncated ? "（输入已截断）" : ""}；尚未写入项目树。`,
+        `已从项目资料生成 ${chapters} 章、${scenes} 个场景的结构草稿${truncated ? "（原文或章场有截断，未完整覆盖）" : ""}，尚未写入项目树。`,
       sourceArchived: (title: string) => `“${title}”已归档；已有稳定来源引用仍保留。`,
       sourceAddedToAgent: (title: string) => `已为本次智能体请求选中“${title}”；没有复制正文，也没有生成任何内容。`,
       sourceAddedToAgentBlocked: (title: string) => `已选中“${title}”并打开智能体；它会继续显示，但在你主动更改语言策略前无法发送。`,

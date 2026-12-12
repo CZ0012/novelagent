@@ -21,6 +21,18 @@ from storygraph.services.project_language import (
 )
 
 
+_CHAPTER_HEADING = re.compile(
+    r"(?:第\s*[零〇一二两三四五六七八九十百千万\d]+\s*[章节回卷]"
+    r"|chapter\s+\d+)(?:[\s:：.、—-]+[^。！？!?\n]{1,80})?",
+    re.IGNORECASE,
+)
+
+
+def _chapter_heading(text: str) -> re.Match[str] | None:
+    """A heading occupies a whole line; prose containing chapter words is not one."""
+    return _CHAPTER_HEADING.fullmatch(text.strip())
+
+
 @dataclass(frozen=True)
 class ProjectStructureDraft:
     body: str
@@ -84,6 +96,7 @@ class RuleBasedProjectStructureAnalyzer:
         validate_project_structure_output_language(
             outline=outline, output_language=self.output_language,
         )
+        truncated = truncated or bool(outline.get("truncated"))
         if truncated:
             outline["truncated"] = True
         return ProjectStructureDraft(
@@ -103,15 +116,11 @@ class RuleBasedProjectStructureAnalyzer:
         if not paragraphs:
             return [self._chapter(title=title, chapter_index=1, paragraphs=[])]
 
-        heading_pattern = re.compile(
-            r"^\s*((第[一二三四五六七八九十百千万\d]+[章节回卷])|(chapter\s+\d+))[\s:：.-]*(.*)$",
-            re.IGNORECASE,
-        )
         chapters: list[dict[str, Any]] = []
         current_title: str | None = None
         current_paragraphs: list[str] = []
         for paragraph in paragraphs:
-            match = heading_pattern.match(paragraph)
+            match = _chapter_heading(paragraph)
             if match:
                 if current_title or current_paragraphs:
                     chapters.append(
@@ -126,8 +135,7 @@ class RuleBasedProjectStructureAnalyzer:
                             paragraphs=current_paragraphs,
                         )
                     )
-                suffix = match.group(4).strip()
-                current_title = f"{match.group(1).strip()} {suffix}".strip()
+                current_title = paragraph.strip()
                 current_paragraphs = []
                 continue
             current_paragraphs.append(paragraph)
@@ -148,7 +156,7 @@ class RuleBasedProjectStructureAnalyzer:
 
         if not chapters:
             chapters.append(self._chapter(title=title, chapter_index=1, paragraphs=paragraphs))
-        return chapters[: self.max_chapters]
+        return chapters
 
     def _chapter(self, *, title: str, chapter_index: int, paragraphs: list[str]) -> dict[str, Any]:
         scenes = self._scenes_from_paragraphs(paragraphs)
@@ -225,11 +233,20 @@ class RuleBasedProjectStructureAnalyzer:
 
     @staticmethod
     def _paragraphs(text: str) -> list[str]:
-        return [
-            paragraph.strip()
-            for paragraph in re.split(r"\n\s*\n|\r\n\s*\r\n", text)
-            if paragraph.strip()
-        ]
+        paragraphs: list[str] = []
+        pending: list[str] = []
+        for line in text.splitlines():
+            if not line.strip() or _chapter_heading(line):
+                if pending:
+                    paragraphs.append("\n".join(pending).strip())
+                    pending = []
+                if line.strip():
+                    paragraphs.append(line.strip())
+            else:
+                pending.append(line)
+        if pending:
+            paragraphs.append("\n".join(pending).strip())
+        return paragraphs
 
     @staticmethod
     def _summary(text: str) -> str:
@@ -258,13 +275,19 @@ class RuleBasedProjectStructureAnalyzer:
         chapters = payload.get("chapters")
         if not isinstance(chapters, list) or not chapters:
             raise ContractError("Project structure draft requires chapters array")
+        truncated = payload.get("truncated") is True or len(chapters) > self.max_chapters
         normalized_chapters: list[dict[str, Any]] = []
         for chapter_index, raw_chapter in enumerate(chapters[: self.max_chapters], start=1):
             if not isinstance(raw_chapter, dict):
+                truncated = True
                 continue
             scenes = raw_chapter.get("scenes")
             if not isinstance(scenes, list):
                 scenes = []
+            if len(scenes) > self.max_scenes_per_chapter or any(
+                not isinstance(scene, dict) for scene in scenes
+            ):
+                truncated = True
             normalized_scenes = [
                 self._normalize_scene(raw_scene, scene_index=index)
                 for index, raw_scene in enumerate(scenes[: self.max_scenes_per_chapter], start=1)
@@ -290,7 +313,7 @@ class RuleBasedProjectStructureAnalyzer:
             )
         if not normalized_chapters:
             normalized_chapters.append(self._chapter(title=title, chapter_index=1, paragraphs=[]))
-        return {
+        outline = {
             "schema": "project_structure_draft_v1",
             "project_id": project_id,
             "source_title": self._text(payload.get("source_title"), max_chars=500)
@@ -298,6 +321,9 @@ class RuleBasedProjectStructureAnalyzer:
             "summary": self._text(payload.get("summary"), max_chars=1000),
             "chapters": normalized_chapters,
         }
+        if truncated:
+            outline["truncated"] = True
+        return outline
 
     def _normalize_scene(self, raw_scene: dict[str, Any], *, scene_index: int) -> dict[str, Any]:
         return {
@@ -399,9 +425,13 @@ class LLMProjectStructureAnalyzer(RuleBasedProjectStructureAnalyzer):
         )
         payload = self._parse_response(response.content)
         outline = self._normalize_outline(payload, project_id=project_id, title=title)
+        # A model honoring the requested cap may already omit excess source
+        # chapters, so output-array length alone cannot certify completeness.
+        truncated = truncated or len(self._chapters_from_text(title=title, text=text)) > self.max_chapters
         validate_project_structure_output_language(
             outline=outline, output_language=self.output_language,
         )
+        truncated = truncated or bool(outline.get("truncated"))
         if truncated:
             outline["truncated"] = True
         return ProjectStructureDraft(

@@ -280,3 +280,10 @@ SG-040 uses local codex/sg-040-main-live based on 89e4f3d. Provider, turn servic
 
 SG-041 uses codex/sg-040-main-live. Main owns the coordinated commit, fast-forward of main, v0.4.2 tag and signed software release. Test workspaces and credentials remain local.
 SG-042 uses codex/sg-042-workbench-layout based on cf5c1a6. Shared checkout, disjoint control/library/outer split ownership; local UI fixes only.
+SG-043 uses codex/sg-043-manuscript-continuation from 320efe5. Main owns source migration and integration; Evidence owns semantic review, Rule Checks owns local QA, Recovery owns editor buffers. Shared tree with disjoint modules, local changes only.
+SG-043 verified on local codex/sg-043-manuscript-continuation. Shared tree remains available for author trial and review. No merge, push or release.
+SG-044 uses local codex/sg-044-narrative-memory from SG-043 shared development tree. Preserve existing uncommitted SG-043 work. Disjoint service, UI and integration ownership. No release or installation.
+SG-044 | Local workbench, API, index, author controls and isolated trial complete on codex/sg-044-narrative-memory. Shared source remains unmerged, no release or installed update.
+SG-045 uses codex/sg-045-narrative-references with prior SG043/044 local changes preserved. Disjoint parsing, store, web, CLI trial host, sign-in diagnostics and writer integration. Local source only; no publication or install.
+
+SG-045 | codex/sg-045-narrative-references includes the earlier layout, manuscript intake and narrative memory work. Integrate into main for the approved v0.5.0 release. Read-only review and optional database verification require no parallel Git writes.

@@ -267,6 +267,7 @@ export type ProseInputGrants = { instruction: boolean; instruction_sha256: strin
 
 export type WriterChoice = { profile_id: string; profile_name: string; model: string; auth_mode: "api_key" | "chatgpt_plan"; fingerprint: string; reason?: string; ready?: boolean };
 export type AgentDiscussionRequest = {
+  previous_scene_pin?: { scene_id: string; draft_id: string; version: number; text_sha256: string };
   writer_choice?: Pick<WriterChoice, "profile_id" | "fingerprint">;
   prose_input_grants?: ProseInputGrants;
   mode: AgentDiscussionMode;

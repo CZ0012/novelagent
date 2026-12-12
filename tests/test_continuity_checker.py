@@ -218,3 +218,58 @@ def test_phase5_foreshadowing_causality_and_pov_issues_are_reported():
     assert report.status == "needs_revision"
     assert {"foreshadowing_mismatch", "causal_gap", "pov_leak"}.issubset(issue_types)
     assert {"foreshadowing", "causality", "pov"}.issubset(set(report.checked_dimensions))
+
+
+def _zh_rule_report(text):
+    graph = build_fantasy_demo_graph("zh-CN")
+    store = SQLiteDraftStore()
+    pack = ContextPackBuilder(graph, store).build(project_id=PROJECT_ID, scene_id=SCENE_ID)
+    draft = store.create_draft(project_id=PROJECT_ID, scene_id=SCENE_ID,
+                               content_language="zh-CN", text=text)
+    return RuleBasedContinuityChecker().check(context_pack=pack, draft=draft)
+
+
+def test_chinese_explicit_knowledge_uses_exact_canon_predicate_and_actor():
+    for claim in ("林瑾得知自己身负王室血脉", "林瑾终于确信，自己身负王室血脉",
+                  "林瑾知道 secret_lineage"):
+        report = _zh_rule_report("钟声提前响起。半枚黑蜡封。" + claim + "。")
+        issues = [issue for issue in report.issues if issue.issue_type == "knowledge_boundary_violation"]
+        assert len(issues) == 1
+        assert issues[0].violated_nodes == ["character_linj", SECRET_ID]
+        assert issues[0].evidence[0].quote == claim
+
+
+def test_negation_belief_uncertainty_and_bare_secret_are_not_explicit_knowledge():
+    for claim in ("林瑾不知道 secret_lineage", "林瑾尚未得知自己身负王室血脉",
+                  "林瑾以为自己身负王室血脉", "林瑾怀疑自己身负王室血脉",
+                  "如果林瑾知道 secret_lineage", "林瑾可能知道 secret_lineage",
+                  "纸条上写着 secret_lineage", "林瑾知道 secret_lineage 吗", "林瑾知道 secret_lineage？",
+                  "赫连雅不知道 secret_lineage，林瑾也不知道"):
+        report = _zh_rule_report("钟声提前响起。半枚黑蜡封。" + claim + "。")
+        assert not [issue for issue in report.issues if issue.issue_type == "knowledge_boundary_violation"]
+
+
+def test_clean_rules_summary_explicitly_limits_coverage():
+    report = _zh_rule_report("钟声提前响起。半枚黑蜡封。林瑾凝视着窗外。")
+    assert report.status == "pass"
+    assert "本地规则" in report.summary and "仅覆盖" in report.summary
+    assert "未调用模型" in report.summary
+
+
+def test_knowledge_predicate_is_derived_from_snapshot_not_demo_phrase():
+    graph = build_fantasy_demo_graph("zh-CN")
+    store = SQLiteDraftStore()
+    pack = ContextPackBuilder(graph, store).build(project_id=PROJECT_ID, scene_id=SCENE_ID)
+    entities = [dict(entity, properties=dict(entity["properties"])) for entity in pack.canon_entities]
+    for entity in entities:
+        if entity["id"] == "character_linj":
+            entity["properties"]["name"] = "阿竹"
+        if entity["id"] == SECRET_ID:
+            entity["properties"]["content"] = "阿竹持有北门钥匙。"
+    pack = pack.model_copy(update={"canon_entities": entities})
+    text = "钟声提前响起。半枚黑蜡封。阿竹终于确认，自己持有北门钥匙。"
+    draft = store.create_draft(project_id=PROJECT_ID, scene_id=SCENE_ID,
+                               content_language="zh-CN", text=text)
+    report = RuleBasedContinuityChecker().check(context_pack=pack, draft=draft)
+    issue = next(issue for issue in report.issues if issue.issue_type == "knowledge_boundary_violation")
+    assert issue.evidence[0].quote == "阿竹终于确认，自己持有北门钥匙"

@@ -376,3 +376,39 @@ Keep real public reply chunks visible while composing and after navigation. Repl
 Show the remembered work folder for its project. Stage a newly picked directory before choosing its destination. Compare reviewed decisions and file hashes on return, show partial failures, and keep source selection distinct from import. Preview the exact excerpt before optional model classification.
 Provide independent and per-book chat entry points. Save deliberate empty project selection, reset stale linked pointers, and require an explicit book choice before moving complete chat history.
 Keep the import checklist, source reader and Main dock within the available workbench height. Preserve scannable file rows, visible review actions, keyboard and pointer resize, and author-reviewed source selection distinct from model input.
+
+## SG-043 Local manuscript continuation
+
+Follow source_document_v1, proposal_artifact_v1, generation_review_v1,
+continuity_report_v1 and agent_runtime_v1. Keep whole-source local chapter scans,
+confirmed empty-outline structure and exact initial Draft adoption separate.
+Check the complete source revision, include only the chosen written prefix and
+preserve the rest as source-only material. Do not promote edited text, rule
+matches or preceding excerpts to canon. Respect one batch of derived refs.
+Local editor recovery is workspace/project/scene/baseline scoped and opt-in to
+restore. No prose in browser storage. Ordinary rule checks cover only explicit
+wording. Scene review freshness includes the immediate previous Draft even with
+no excerpt attached. Author opt-in and exact pins apply separately to review
+and unprotected empty-scene writing. Maintain the 1,500-character bound, distinct
+manuscript evidence and previous_scene_excerpt provenance. Never use them as
+a target baseline or a protected Writer grant. Keep default and PLAN prompts
+unchanged. Test only with isolated projects and synthetic public fixtures.
+
+## SG-044 Narrative memory
+
+Follow contracts/narrative_memory_v1.md and the related authoring, runtime and
+source contracts. Author recall may search preceding local saved Drafts, and
+only explicitly selected same-language references or current cross-project
+grants. Local index and hypotheses confer no Graph truth, world time, character
+knowledge or Writer permission. Keep adjacent high-scoring evidence even if it
+fills the entire primary list. Optional other-chapter matches occupy a separate
+bounded disclosure. Model ranking and Main attachment are independent explicit
+choices limited to eight exact spans. Preserve scene and source scope, receipt
+version and hash checks and replay resistance. Verify revocation, stale pins,
+trigger lifecycle, direct/causal impact and actual provider-bound inputs in
+isolated tests. Keep private trial outputs and all workspaces out of Git.
+
+## SG-045 manuscript references
+
+Follow contracts/manuscript_references_v1.md and contracts/narrative_memory_v1.md.
+Preserve both locales, distinct author-wide and earlier-only rosters, explicit model selection, exact source jumps and manual retry consent. Opening history, previewing and locating references make no provider calls.

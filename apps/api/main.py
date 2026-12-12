@@ -436,6 +436,14 @@ class AgentDiscussionSourceRequest(BaseModel):
 
 
 class AgentDiscussionRequest(BaseModel):
+    previous_scene_pin: dict | None = None
+    @field_validator("previous_scene_pin")
+    @classmethod
+    def validate_previous_scene_pin(cls, value):
+        if value is None:
+            return None
+        from storygraph.services.previous_scene_evidence import PreviousScenePin
+        return PreviousScenePin.model_validate(value).model_dump()
     writer_choice: WriterRouteReference | None = None
     model_config = ConfigDict(extra="forbid")
     prose_input_grants: ProseInputGrants | None = None
@@ -461,6 +469,8 @@ class AgentDiscussionRequest(BaseModel):
 
     @model_validator(mode="after")
     def included_draft_requires_enabled_draft_input(self) -> "AgentDiscussionRequest":
+        if self.previous_scene_pin is not None and self.mode != "create_scene":
+            raise ValueError("Previous scene excerpt is only available for create_scene.")
         if self.writer_choice is not None and self.mode == "discuss":
             raise ValueError("A Writer connection can only be selected for a prose action.")
         if (self.selected_start is None) != (self.selected_end is None):
@@ -563,14 +573,17 @@ class EditAcceptRequest(ReviewRequest):
 def create_app(settings: StoryGraphSettings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application):
+        references = application.state.reference_store
         try:
+            references.start()
             yield
         finally:
+            references.close()
             cleanup = getattr(application.state, "close_planning_executor", None)
             if cleanup is not None:
                 cleanup()
 
-    app = FastAPI(title="StoryGraph Agent", version="0.4.2", lifespan=lifespan)
+    app = FastAPI(title="StoryGraph Agent", version="0.5.0", lifespan=lifespan)
 
     @app.exception_handler(RequestValidationError)
     async def sanitized_request_validation_error(
@@ -731,6 +744,11 @@ def create_app(settings: StoryGraphSettings | None = None) -> FastAPI:
             )
 
     from apps.api.work_folder_routes import register_work_folder_routes
+    from apps.api.editor_recovery_routes import register_editor_recovery_routes
+    register_editor_recovery_routes(
+        app, settings=settings if use_persistent_stores else None,
+        graph_query=graph_query, require_permission=require_permission,
+    )
     register_work_folder_routes(app, source_store, lambda pid: _ensure_project_exists(graph, pid), require_permission)
 
     def build_project_structure_draft(
@@ -2266,43 +2284,33 @@ def create_app(settings: StoryGraphSettings | None = None) -> FastAPI:
                         source_id=source, target_id=target, properties={PROOF_KEY: proof},
                         reviewer=request.reviewer, rationale=request.rationale, source_ref=source_ref)
                 persist_graph()
-            updated_proposal = proposal
-            recorded_graph_refs = {
-                ref.ref for ref in proposal.derived_refs if ref.kind == "graph_node"
-            }
-            for node in [*chapters, *scenes]:
-                if node["id"] in recorded_graph_refs:
-                    continue
-                updated_proposal = proposal_store.record_derived_ref(
-                    proposal_id,
-                    derived_ref=ProposalRef(
+            # Record one complete receipt, not a new full snapshot for every chapter.
+            updated_proposal = proposal_store.record_derived_refs(
+                proposal_id,
+                derived_refs=[
+                    ProposalRef(
                         kind="graph_node",
                         ref=node["id"],
                         note=localized(
                             output_language,
-                            zh=(
-                                f"{node['type']} 由项目结构提案 "
-                                f"v{proposal.version} 创建。"
-                            ),
+                            zh=(f"{node['type']} 由项目结构提案 v{proposal.version} 创建。"),
                             en=(
                                 f"{node['type']} created from project structure "
                                 f"proposal v{proposal.version}."
                             ),
                         ),
-                    ),
-                    actor=request.reviewer,
-                    content_language=output_language,
-                    note=localized(
-                        output_language,
-                        zh="已将项目结构提案应用为章节与场景图谱节点。",
-                        en=(
-                            "Applied project structure proposal to Chapter/Scene "
-                            "graph nodes."
-                        ),
-                    ),
-                    expected_version=updated_proposal.version,
-                )
-                recorded_graph_refs.add(node["id"])
+                    )
+                    for node in [*chapters, *scenes]
+                ],
+                actor=request.reviewer,
+                content_language=output_language,
+                note=localized(
+                    output_language,
+                    zh="已将项目结构提案应用为章节与场景图谱节点。",
+                    en=("Applied project structure proposal to Chapter/Scene graph nodes."),
+                ),
+                expected_version=proposal.version,
+            )
             return {
                 "proposal": updated_proposal.model_dump(),
                 "chapters": chapters,
@@ -2590,6 +2598,35 @@ def create_app(settings: StoryGraphSettings | None = None) -> FastAPI:
         except (ContractError, GraphStoreError) as exc:
             raise _contract_http_exception(exc) from exc
 
+    def resolve_previous_scene_input(project_id, scene_id, request=None):
+        from storygraph.services.previous_scene_evidence import PreviousScenePin
+        from storygraph.services.previous_scene_evidence import previous_scene_evidence, verify_previous_scene_pin
+        project = graph.get_node(project_id)
+        graph_query.scene_node(project_id=project_id, scene_id=scene_id)
+        if (project.properties.get("require_semantic_review") or project.properties.get("longform_blueprint_id")
+                or graph.get_node(scene_id).properties.get("require_semantic_review")
+                or app.state.authoring_scene_requires_review(project_id, scene_id)
+                or visibility_store.effective(project_id, scene_id)):
+            raise ContractError("Previous excerpt input has no protected Writer grant.")
+        current = draft_store.latest_for_scene(project_id, scene_id)
+        if current is not None and current.text.strip():
+            raise ContractError("Previous excerpt input requires an empty scene.")
+        evidence, excerpt = previous_scene_evidence(graph=graph, draft_store=draft_store,
+            project_id=project_id, scene_id=scene_id,
+            output_language=resolve_project_output_language(graph, project_id), included=request is not None)
+        if request is not None:
+            pin = PreviousScenePin.model_validate(request.previous_scene_pin).model_dump()
+            verify_previous_scene_pin(evidence, excerpt, pin)
+        return {"previous_scene_evidence": evidence, "excerpt": excerpt, "max_chars": 1500}
+
+    @app.get("/projects/{project_id}/scenes/{scene_id}/previous-excerpt")
+    def previous_scene_excerpt(project_id: str, scene_id: str):
+        require_permission(AgentPermissionLevel.READ_ONLY)
+        try:
+            return resolve_previous_scene_input(project_id, scene_id)
+        except (ValueError, ContractError, GraphStoreError) as exc:
+            raise _contract_http_exception(exc) from None
+
     @app.post("/projects/{project_id}/scenes/{scene_id}/agent-discussion/preview")
     def preview_scene_prose(project_id: str, scene_id: str, request: AgentDiscussionRequest) -> dict:
         """Read-only exact protected prose request, using the generation preflight/builder."""
@@ -2616,6 +2653,11 @@ def create_app(settings: StoryGraphSettings | None = None) -> FastAPI:
                 selected_end=request.selected_end, has_additional_sources=bool(request.source_document_ids or request.local_sources),
                 allow_web_search=request.allow_web_search, base_text=request.base_text,
                 selected_text=request.selected_text, latest_draft=latest)
+            if request.previous_scene_pin is not None:
+                previous = resolve_previous_scene_input(project_id, scene_id, request)
+                return {"mode": "legacy_unisolated", "previous_scene_input": previous,
+                        "model_execution": selected_runtime.model_execution,
+                        "scope": "Explicit preceding excerpt only; this is not an isolated Writer preview."}
             if not view or not view.get("isolated"):
                 raise ContractError("writer_visibility_edit_preview_requires_isolated_policy")
             messages = AgentDiscussionService._isolated_messages(view, request.mode,
@@ -2642,6 +2684,8 @@ def create_app(settings: StoryGraphSettings | None = None) -> FastAPI:
         try:
             graph_query.scene_node(project_id=project_id, scene_id=scene_id)
             output_language = resolve_project_output_language(graph, project_id)
+            previous_scene_input = (resolve_previous_scene_input(project_id, scene_id, request)
+                                    if request.previous_scene_pin is not None else None)
             if request.mode == "create_scene":
                 current = draft_store.latest_for_scene(project_id, scene_id)
                 if current is not None and current.text.strip():
@@ -2707,7 +2751,11 @@ def create_app(settings: StoryGraphSettings | None = None) -> FastAPI:
                 ],
                 allow_web_search=request.allow_web_search,
                 web_search_query=request.web_search_query,
+                previous_scene_input=previous_scene_input,
             )
+            if previous_scene_input is not None:
+                # Recheck exact source and empty target after model execution, before persistence.
+                resolve_previous_scene_input(project_id, scene_id, request)
             if request.mode == "create_scene":
                 result.source_refs.append(ProposalRef(
                     kind="scene_draft_baseline", ref=scene_id,
@@ -3145,6 +3193,16 @@ def create_app(settings: StoryGraphSettings | None = None) -> FastAPI:
         provider_factory=lambda runtime: create_llm_provider(runtime),
         allowed_origins=allowed_origins,
     )
+    from apps.api.manuscript_routes import register_manuscript_routes
+    register_manuscript_routes(
+        app, graph=graph, sources=source_store, proposals=proposal_store, drafts=draft_store,
+        require_permission=require_permission, promotion_lock=scene_draft_promotion_lock,
+        verify_structure=_validate_project_structure_targets,
+        apply_structure=lambda project, proposal, reviewer, reason, version:
+            apply_project_structure_proposal_locked(project, proposal, ProposalApplyProjectStructureRequest(
+                reviewer=reviewer, rationale=reason, expected_version=version,
+            )),
+    )
     from apps.api.authoring_routes import register_authoring_routes
 
     register_authoring_routes(
@@ -3167,6 +3225,29 @@ def create_app(settings: StoryGraphSettings | None = None) -> FastAPI:
     )
     register_writer_visibility_routes(app, graph=graph, store=visibility_store, drafts=draft_store,
         context_builder=context_builder, require_permission=require_permission)
+    from apps.api.narrative_memory_routes import register_narrative_memory_routes
+    from apps.api.memory_agent_routes import register_memory_agent_routes
+    memory = register_narrative_memory_routes(
+        app, graph=graph, drafts=draft_store, sources=source_store, require_permission=require_permission,
+        path=str(settings.workspace_dir / "narrative_memory.sqlite") if use_persistent_stores else ":memory:",
+        promotion_lock=scene_draft_promotion_lock,
+    )
+    register_memory_agent_routes(
+        app, settings=settings, memory=memory, require_permission=require_permission,
+        require_llm=_require_llm_configured, provider_factory=lambda runtime: create_llm_provider(runtime),
+    )
+    from apps.api.reference_routes import register_reference_routes
+    register_reference_routes(
+        app, graph=graph, drafts=draft_store, require_permission=require_permission,
+        path=str(settings.workspace_dir / "references.sqlite") if use_persistent_stores else ":memory:",
+    )
+    from apps.api.reference_writing_routes import register_reference_writing_routes
+    register_reference_writing_routes(
+        app,settings=settings,graph=graph,drafts=draft_store,sources=source_store,
+        proposals=proposal_store,context_builder=context_builder,visibility_store=visibility_store,
+        require_permission=require_permission,require_llm=_require_llm_configured,
+        provider_factory=lambda runtime:create_llm_provider(runtime),allowed_origins=allowed_origins,
+    )
     from apps.api.authoring_session_routes import register_authoring_session_routes
 
     register_authoring_session_routes(

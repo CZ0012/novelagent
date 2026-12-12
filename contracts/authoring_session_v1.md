@@ -1,5 +1,15 @@
 # Authoring Session Contract v1
 
+Ordinary project Main turns can include the exact, transient
+`memory_selection` in [narrative_memory_v1](narrative_memory_v1.md).
+This is independent of selected-passage mode, persistent source binding,
+reconciliation and protected writing. No selection is implied by opening
+the notebook. The selection cannot accompany a selected passage or
+reconciliation. Main impact metadata follows explicit design dependencies,
+directed graph paths and local author links. A narrative successor alone
+does not require recertifying the entire suffix. Possible wording matches
+are local suggestions, excluded from automatic Main tool results.
+
 `authoring_session_v1` adds a persistent, project-scoped author/Main Agent
 conversation and versioned **noncanon design workspace**. It is usable with only
 an existing Project and an idea; a full-book plan, complete cast, decided true
@@ -745,3 +755,12 @@ the association to the same project returns its current version. An active turn,
 a stale version, or an attempt to link the same chat to a different project is
 rejected. This explicit association grants the project access to that discussion;
 its messages remain conversation history and undergo normal design/canon review.
+
+## Character references in the workbench
+
+The manuscript panel can inspect local character usages and open a bounded
+[reference-writing preview](manuscript_references_v1.md). Planning and
+individual performance suggestions are scoped to one proposal. They do not
+inherit the author's chat history or change the character simulation tool,
+positive Writer permissions or protected scene review. A saved proposal
+does not replace the active manuscript or create a canon decision.

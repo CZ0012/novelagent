@@ -2,9 +2,12 @@ import { IndependentChat, IndependentConversations } from "./IndependentChat";
 import { independentChatText } from "./independentChatText";
 import { WorkFolderPanel, type FolderImportResult } from "./WorkFolderPanel";
 import { WorkFolderSplit } from "./WorkFolderSplit";
+import { ManuscriptIntake } from "./ManuscriptIntake";
+import { PreviousExcerpt, type PriorChoice, type PriorInput } from "./PreviousExcerpt";
 import { workFolderText } from "./workFolderText";
 import { sourceLibraryDisplayPath, sourceLibraryFolders } from "./sourceLibraryPaths";
 import { AssistantReply } from "./AssistantReply";
+import { EditorRecoveryNotice, useEditorRecovery } from "./EditorRecovery";
 import { invoke } from "@tauri-apps/api/core";
 import {
   check as checkTauriUpdate,
@@ -177,6 +180,10 @@ import { AuthorMaterialNavigation, AuthorSidebarTabs, AuthorWorkspaceTabs, Workb
 import { readWorkbenchView, writeWorkbenchView, resolveWorkbenchProjectView } from "./workbenchView";
 import { ProjectConversations } from "./ProjectConversations";
 import { ProjectNotebook } from "./ProjectNotebook";
+import type { StagedMemory } from "./MemoryAttachment";
+import { NarrativeMemoryPanel } from "./NarrativeMemoryPanel";
+import { ReferenceWorkbench } from "./ReferenceWorkbench";
+import { narrativeText } from "./narrativeMemoryText";
 import { startMainAgentProject } from "./mainAgentStart";
 import { PlanningWorkspace, LongformPreview } from "./PlanningWorkspace";
 import { parseLongformPlan, longformApplied, type BlueprintRequest, type ExpansionRequest, type LongformGenerationResult, type LongformApplyResult } from "./longformPlanning";
@@ -301,6 +308,7 @@ type WorldRuleForm = {
 };
 
 type AgentDiscussionForm = {
+  prior?: PriorChoice;
   mode: AgentDiscussionMode;
   instruction: string;
   selectedText: string;
@@ -491,11 +499,29 @@ export default function App() {
     setInspectorOpen(true);
   }, []);
   const [notebookScope, setNotebookScope] = useState<string | null>(null);
+  const [memoryFocus, setMemoryFocus] = useState(0);
+  const openNarrativeMemory = () => requestProposalNavigation(narrativeText().title, () => {
+    setInspectorOpen(false);
+    setWorkspaceTab("notebook");
+    setMemoryFocus(value => value + 1);
+  });
+  const [stagedMemory, setStagedMemory] = useState<StagedMemory | null>(null);
+  const memorySession = activeMainSession?.projectId === projectId && activeMainSession.apiBase === apiBase
+    ? activeMainSession.id : null;
+  useEffect(() => { setStagedMemory(null); }, [apiBase, projectId, sceneId, memorySession]);
   const [authoringPanelHost, setAuthoringPanelHost] = useState<HTMLDivElement | null>(null);
   const [workFolderOpen, setWorkFolderOpen] = useState(false);
   const [workFolderSummary, setWorkFolderSummary] = useState({ busy: false, changes: 0, failed: false });
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("write");
   useEffect(() => { if (workspaceTab === "notebook" && projectId) setNotebookScope(JSON.stringify([apiBase, projectId])); }, [workspaceTab, apiBase, projectId]);
+  useEffect(() => {
+    if (!memoryFocus || workspaceTab !== "notebook" || notebookScope !== JSON.stringify([apiBase, projectId])) return;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById("narrative-memory")?.scrollIntoView({ block: "start" });
+      setMemoryFocus(0);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [memoryFocus, workspaceTab, notebookScope, apiBase, projectId]);
   useEffect(() => { if (workspaceTab === "planning" || workspaceTab === "authoring" || workspaceTab === "checks") setInspectorOpen(false); }, [workspaceTab]);
   const [generationReview, setGenerationReview] = useState<GenerationReviewResult | null>(null);
   const [longformApplyRetry, setLongformApplyRetry] = useState<LongformApplyAttempt | null>(null);
@@ -583,6 +609,7 @@ export default function App() {
     useState<AgentDiscussionResult | null>(null);
   const [draftSelection, setDraftSelection] = useState("");
   const [draftSelectionRange, setDraftSelectionRange] = useState<ManuscriptSelection | null>(null);
+  const [referenceCaret, setReferenceCaret] = useState(0);
   const [manuscriptMode, setManuscriptMode] = useState<"preview" | "edit">("preview");
   const [readingChapterId, setReadingChapterId] = useState<string | null>(null);
   const [agentTarget, setAgentTarget] = useState<"scene" | "composition">("scene");
@@ -820,6 +847,18 @@ export default function App() {
     [draft, draftSummary, draftText]
   );
   draftDirtyRef.current = draftDirty;
+  const editorRecovery = useEditorRecovery({
+    apiBase, projectId, sceneId, draft, text: draftText, summary: draftSummary, dirty: draftDirty,
+    ready: !draftLoading && Boolean(draftEditorScopeRef.current && draftScopesMatch(draftEditorScopeRef.current, { apiBase, projectId, sceneId })),
+    onRecover: (recovery) => {
+      draftEditRevisionRef.current += 1;
+      draftDirtyRef.current = true;
+      setDraftText(recovery.text); setDraftSummary(recovery.summary);
+      setDraftSelection(""); setDraftSelectionRange(null);
+      setAgentDiscussionForm(current => ({ ...current, selectedText: "", selectedStart: undefined, selectedEnd: undefined, selectedDraftId: undefined }));
+      setManuscriptMode("edit");
+    }
+  });
   const proposalTarget = useMemo(
     () => promotionTargetPolicy(selectedProposal?.target_refs ?? [], sceneId),
     [sceneId, selectedProposal]
@@ -1960,6 +1999,7 @@ export default function App() {
       setDraftText(saved.text);
       setDraftSummary(saved.summary ?? "");
       draftDirtyRef.current = false;
+      editorRecovery.discard();
     }
     setNotice(completion.replaceEditor ? uiText.runtime.draftSaved(saved.version) : uiText.navigation.editsDuringSave);
     setWorkspaceTab("write");
@@ -1975,6 +2015,7 @@ export default function App() {
   }, []);
 
   const captureDraftSelection = useCallback((event: React.SyntheticEvent<HTMLTextAreaElement>) => {
+    setReferenceCaret(event.currentTarget.selectionStart);
     const target = event.currentTarget;
     const text = readDraftSelection(target);
     setDraftSelection(text);
@@ -2006,6 +2047,7 @@ export default function App() {
 
   const restoreSavedDraft = useCallback(() => {
     if (!draft || !window.confirm(uiText.agentDiscussion.restoreDraftConfirm)) return;
+    editorRecovery.discard();
     draftEditRevisionRef.current += 1;
     setDraftText(draft.text);
     setDraftSummary(draft.summary ?? "");
@@ -2036,7 +2078,12 @@ export default function App() {
     setAgentDiscussionForm((current) => ({ ...current, mode: draft?.text.trim() ? "revise_scene" : "create_scene", includeLatestDraft: Boolean(draft?.text.trim()), includeContextPack: true, selectedText: "", selectedStart: undefined, selectedEnd: undefined, selectedDraftId: undefined }));
   }, [draft]);
 
-  const [prosePreview, setProsePreview] = useState<VisibilityPreview | null>(null);
+  const [prosePreview, setProsePreview] = useState<VisibilityPreview | { previous_scene_input: PriorInput } | null>(null);
+  useEffect(() => {
+    if (agentDiscussionForm.mode !== "create_scene" && agentDiscussionForm.prior) {
+      setAgentDiscussionForm(current => ({ ...current, prior: undefined }));
+    }
+  }, [agentDiscussionForm.mode, agentDiscussionForm.prior]);
   const prosePreviewRevisionRef = useRef(0);
   useEffect(() => { prosePreviewRevisionRef.current += 1; setProsePreview(null); }, [agentDiscussionForm, draft, draftDirty, contextPack, projectId, sceneId, apiBase, selectedAgentSourceIds, crossLanguagePolicy, currentWriterChoice]);
   useEffect(() => {
@@ -2092,6 +2139,9 @@ export default function App() {
     }
     const payload: AgentDiscussionRequest = {
       mode: agentDiscussionForm.mode,
+      previous_scene_pin: agentDiscussionForm.mode === "create_scene" &&
+        agentDiscussionForm.prior?.scope === JSON.stringify([apiBase, endpoint])
+        ? agentDiscussionForm.prior.pin : undefined,
       writer_choice: writerChoiceReference(agentDiscussionForm.mode, currentWriterChoice),
       instruction,
       selected_text: agentDiscussionForm.includeLatestDraft ? selectedText || null : null,
@@ -2124,6 +2174,7 @@ export default function App() {
       payload
     );
     if (!currentScope()) return;
+    if (payload.previous_scene_pin) setAgentDiscussionForm(current => ({ ...current, prior: undefined }));
     setAgentDiscussionResult(result);
     const refreshed = await refreshProposals(projectId);
     if (!currentScope()) return;
@@ -2362,6 +2413,7 @@ export default function App() {
 
   const discardProposalAndNavigate = useCallback(() => {
     if (pendingProposalNavigation?.kind === "draft") {
+      editorRecovery.discard();
       draftEditRevisionRef.current += 1;
       draftDirtyRef.current = false;
       setDraftText(draft?.text ?? "");
@@ -2778,6 +2830,40 @@ export default function App() {
     selectedProposal
   ]);
 
+  const intakeTarget = useRef<{ apiBase: string; projectId: string; sceneId: string; instruction: string; unwritten: boolean } | null>(null);
+  const enterManuscript = useCallback(() => {
+    const target = intakeTarget.current;
+    if (!target || target.apiBase !== apiBase || target.projectId !== projectId || target.sceneId !== sceneId) return;
+    intakeTarget.current = null;
+    setReadingChapterId(null);
+    setChapterSelection(null);
+    setAgentTarget("scene");
+    setWorkspaceTab("write");
+    setContextPack(null);
+    setSelectedAgentSourceIds(new Set());
+    setManuscriptMode("edit");
+    setAgentDiscussionForm({ ...defaultAgentDiscussionForm, includeLatestDraft: !target.unwritten,
+      mode: target.unwritten ? "create_scene" : "continue_scene",
+      instruction: target.instruction });
+    setActiveTab("agent");
+  }, [apiBase, projectId, sceneId, setActiveTab]);
+
+  const openManuscript = async (id: string, title: string) => {
+    const current = () => activeApiBaseRef.current === apiBase && activeProjectIdRef.current === projectId;
+    const [catalog, saved] = await Promise.all([
+      loadLocaleCatalog(selectedProject?.language),
+      apiGet<{ draft: Draft | null }>(apiBase, `/projects/${projectId}/scenes/${id}/draft`)
+    ]);
+    if (!current() || draftDirtyRef.current) return;
+    const next = await refreshWorkspace(projectId, id, projectId);
+    if (!current() || next.sceneId !== id) return;
+    intakeTarget.current = { apiBase, projectId, sceneId: id, instruction: catalog.contentDefaults.continueManuscript(title), unwritten: !saved.draft?.text.trim() };
+    if (id === sceneId) {
+      enterManuscript();
+      await refreshLatestDraft(projectId, id);
+    }
+  };
+
   const applyProjectStructureProposal = useCallback(async () => {
     if (!selectedProposal || !projectId) throw new Error(uiText.errors.selectProjectStructureProposal);
     if (!proposalActionPolicy(
@@ -2974,8 +3060,10 @@ export default function App() {
     setDraftText("");
     setDraftSummary("");
     setDraftSelectionRange(null); setManuscriptMode("preview"); setAgentTarget(readingChapterId ? "composition" : "scene");
-    setAgentDiscussionForm((current) => ({ ...current, mode: "discuss", includeLatestDraft: false, selectedText: "", selectedStart: undefined, selectedEnd: undefined, selectedDraftId: undefined }));
+    setAgentDiscussionForm((current) => ({ ...current, mode: "discuss", prior: undefined, includeLatestDraft: false, selectedText: "", selectedStart: undefined, selectedEnd: undefined, selectedDraftId: undefined }));
   }, [apiBase, projectId, sceneId]);
+
+  useEffect(enterManuscript, [enterManuscript]);
 
   useEffect(() => {
     const restored = savedView(apiBase, projectId);
@@ -3561,12 +3649,16 @@ export default function App() {
         </aside>
 
         <main className="editor editor-with-main-agent">
-          {projectId && !workFolderOpen && <button type="button" className="work-folder-open" aria-expanded={false} aria-controls="work-folder-review" onClick={() => setWorkFolderOpen(true)}>
+          {projectId && !workFolderOpen && <div className="book-local-tools">
+          <button type="button" className="work-folder-open" aria-expanded={false} aria-controls="work-folder-review" onClick={() => setWorkFolderOpen(true)}>
             {workFolderText(uiLocale).title}
             {workFolderSummary.busy ? ` · ${workFolderText(uiLocale).checking}` : workFolderSummary.failed
               ? ` · ${workFolderText(uiLocale).checkFailed}` : workFolderSummary.changes > 0
                 ? ` · ${workFolderText(uiLocale).summary(workFolderSummary.changes)}` : ""}
-          </button>}
+          </button>
+          <button type="button" className="work-folder-open" onClick={openNarrativeMemory}>
+            <BookOpen size={14}/> {narrativeText().title}
+          </button></div>}
           <WorkFolderSplit open={workFolderOpen} locale={uiLocale} panel={
             workspaceLoaded && !workspaceLoadError && <WorkFolderPanel
               key={`work-folder:${apiBase}:${projectId}`}
@@ -3673,6 +3765,7 @@ export default function App() {
           {hasWorkspace && <AuthorWorkspaceTabs active={workspaceTab} onNavigate={area => requestProposalNavigation(uiText.workspace.mainWorkspaceAria, () => setWorkspaceTab(area))} tools={<details className="tools-menu">
               <summary title={uiText.navigation.toolsHelp}><Settings size={15} /> {uiText.navigation.tools} <ChevronDown size={13} /></summary>
               <div className="tools-menu-items" onClick={(event) => { if ((event.target as HTMLElement).closest("button")) event.currentTarget.closest("details")?.removeAttribute("open"); }}>
+                <button type="button" onClick={openNarrativeMemory}><BookOpen size={15} /> {narrativeText().title}</button>
                 <button type="button" onClick={() => setWorkspaceTab("workflow")}><Activity size={15} /> {uiText.tabs.workflow}</button>
                 <button type="button" onClick={() => setActiveTab("context")}><Boxes size={15} /> {uiText.tabs.context}</button>
                 <button type="button" onClick={() => setActiveTab("continuity")}><ShieldCheck size={15} /> {uiText.tabs.continuity}</button>
@@ -3718,7 +3811,15 @@ export default function App() {
           </section>}
           {workspaceTab === "graph" && <GraphPreview preview={graphPreview} selectedSceneId={readingChapter ? "" : sceneId} />}
 
-          <div hidden={workspaceTab !== "notebook"}>{notebookScope === JSON.stringify([apiBase, projectId]) && <ProjectNotebook apiBase={apiBase} projectId={projectId} canEdit={canGenerate} onOpenSource={target => requestProposalNavigation(uiText.authoring.title, () => { setSessionNavigation({ apiBase, projectId, nonce: Date.now(), ...target }); setInspectorOpen(false); })} />}</div>
+          <div hidden={workspaceTab !== "notebook"}>{notebookScope === JSON.stringify([apiBase, projectId]) && <><ProjectNotebook apiBase={apiBase} projectId={projectId} canEdit={canGenerate} onOpenSource={target => requestProposalNavigation(uiText.authoring.title, () => { setSessionNavigation({ apiBase, projectId, nonce: Date.now(), ...target }); setInspectorOpen(false); })} /><NarrativeMemoryPanel apiBase={apiBase} projectId={projectId} sceneId={sceneId} projects={projects}
+                sources={sourceDocuments} canEdit={canReview} modelReady={canGenerate && taskConnectionReady(agentSettings, "discussion")}
+                onStageEvidence={(evidence, shared_grant_ids, scene_id) => {
+                  if (scene_id !== sceneId) { setError(uiText.library.memoryTargetMismatch); return; }
+                  setStagedMemory({ apiBase, projectId, sessionId: memorySession,
+                    selection: { evidence, shared_grant_ids, scene_id, confirm: true } });
+                  setInspectorOpen(false);
+                  setWorkspaceTab("write");
+                }} /></>}</div>
           <div ref={setAuthoringPanelHost} className="authoring-panel-host" hidden={workspaceTab !== "authoring" && workspaceTab !== "checks"} />
 
           <div hidden={workspaceTab !== "planning"}>
@@ -3833,6 +3934,15 @@ export default function App() {
                 />
               )}
               <DocumentReader
+                intake={selectedSourceDocument?.extraction_status === "ready" &&
+                  selectedSourceDocument.project_id === projectId && selectedSourceDocument.language === selectedProject?.language &&
+                  <ManuscriptIntake key={JSON.stringify([apiBase, projectId, selectedSourceDocument.id, selectedSourceDocument.updated_at])}
+                    apiBase={apiBase} locale={uiLocale} doc={selectedSourceDocument} canReview={canReview}
+                    disabled={busy !== null || draftDirty || proposalDirty || chapterEditsDirty || sceneEditsDirty}
+                    execute={runAction} onOpen={openManuscript} onStructured={async () => {
+                      await refreshWorkspace(projectId, sceneId, projectId);
+                      await Promise.all([refreshProposals(projectId), refreshGraphPreview(projectId)]);
+                    }} />}
                 canAdoptSources={canReview}
                 structureReady={Boolean(agentSettings) && (planningConfigured || !agentSettings?.task_assignments?.planning)}
                 structureModelLabel={planningConfigured ? modelExecutionLabel(resolvedTask(agentSettings, "planning")) : agentSettings?.task_assignments?.planning ? uiText.modelRouting.missingAssignment : uiText.runtime.localRules}
@@ -4032,12 +4142,22 @@ export default function App() {
               <div className="draft-header-actions"><button type="button" disabled={!draftText.trim()} onClick={() => exportAuthorText(selectedScene?.title ?? "StoryGraph", draftText)}><Download size={13} />{uiText.navigation.exportText}</button></div>
             </div>
             <div className="draft-status"><span>{uiText.navigation.draftCharacters(Array.from(draftText).length)}{draft ? ` · v${draft.version}` : ""}</span><span className={draftDirty ? "dirty" : ""}>{draftDirty ? uiText.navigation.draftUnsaved : draft ? uiText.navigation.draftSaved : uiText.manuscript.sceneEmpty}</span></div>
+            <EditorRecoveryNotice state={editorRecovery} english={uiLocale === "en-US"} disabled={busy !== null || draftLoading} />
             {draftSelection.trim() && <div className="manuscript-selection-bar"><span>{uiText.manuscript.selectionHelp}</span><button type="button" disabled={busy !== null} onClick={useDraftSelectionForAgent}><MessageSquare size={14} />{uiText.manuscript.selectionAction}</button></div>}
             {draftLoading ? <p className="manuscript-empty">{uiText.manuscript.loading}</p> : manuscriptMode === "preview" ? draftText.trim() ?
               <div className="manuscript-page">{draftDirty && <p className="manuscript-reading-hint">{uiText.manuscript.unsavedPreview}</p>}<ManuscriptProse text={draftText} onSelection={(range) => { setDraftSelection(range?.text ?? ""); setDraftSelectionRange(range); }} /></div> :
               <div className="manuscript-empty"><BookOpen size={34} /><h2>{uiText.manuscript.emptyTitle}</h2><p>{uiText.manuscript.emptyHelp}</p><div><button type="button" className="primary" disabled={!canGenerate} onClick={() => setManuscriptMode("edit")}><FileText size={15} />{uiText.manuscript.startWriting}</button><button type="button" disabled={!hasScene || !canGenerate || !llmConfigured || !projectLanguageReady || busy !== null} onClick={beginSceneDraft}><Wand2 size={15} />{uiText.manuscript.generateScene}</button><button type="button" onClick={() => setWorkspaceTab("sources")}><Library size={15} />{uiText.manuscript.openSources}</button></div></div> :
               <div className="manuscript-edit-page"><textarea ref={draftTextareaRef} readOnly={draftLoading || !draftEditorScopeRef.current || !draftScopesMatch(draftEditorScopeRef.current, { apiBase, projectId, sceneId }) || (busy !== null && busy !== "save" && busy !== "proposal-save-navigation")} value={draftText} onChange={handleDraftTextChange} onKeyUp={captureDraftSelection} onMouseUp={captureDraftSelection} onSelect={captureDraftSelection} spellCheck={false} aria-label={uiText.editor.draftBodyAria} /></div>}
             {manuscriptMode === "edit" && <input className="summary-input" readOnly={draftLoading || busy !== null} value={draftSummary} onChange={handleDraftSummaryChange} aria-label={uiText.editor.draftSummaryAria} placeholder={uiText.editor.draftSummaryAria} />}
+            <ReferenceWorkbench apiBase={apiBase} projectId={projectId} sceneId={sceneId} project={selectedProject ?? undefined} draft={draft?.project_id === projectId && draft.scene_id === sceneId ? draft : null} draftDirty={draftDirty} canGenerate={canGenerate && projectLanguageReady && !draftLoading && busy === null} canEdit={canGenerate && busy === null} modelReady={taskConnectionReady(agentSettings, "discussion")} writingReady={taskConnectionReady(agentSettings, "writing")} revisionReady={taskConnectionReady(agentSettings, "revision")} protectedScope={requiresSemanticReview} sources={sourceDocuments} selection={draftSelection} caret={draftSelectionRange?.start ?? referenceCaret} onOpenProposal={(id) => {
+              const targetProject = projectId, targetBase = apiBase;
+              void refreshProposals(projectId).then(items => {
+                if (activeProjectIdRef.current !== targetProject || activeApiBaseRef.current !== targetBase) return;
+                const proposal = items.find(item => item.id === id);
+                if (!proposal) return;
+                requestProposalNavigation(uiText.authorWorkspace.reviewResult, () => { setCreatingNewProposal(false); setProposalStatusFilter("all"); setSelectedProposalId(id); hydrateProposalEditor(proposal); setWorkspaceTab("proposals"); });
+              }).catch(e => setError(e instanceof Error ? e.message : String(e)));
+            }}/>
           </section>
           )}
 
@@ -4067,7 +4187,8 @@ export default function App() {
           </details>
           )}
           </>}>
-            <AuthoringStudio key={`authoring:${apiBase}:${projectId}`} apiBase={apiBase} projectId={projectId} projectLanguage={selectedProject?.language ?? ""} active={true} layout="dock" bootstrapSessionId={bootstrapSessionId} sessionNavigation={sessionNavigation?.apiBase === apiBase && sessionNavigation.projectId === projectId ? sessionNavigation : undefined} onActiveSessionChange={(id, version) => setActiveMainSession(current => current?.apiBase === apiBase && current.projectId === projectId && current.id === id && current.version === version ? current : { apiBase, projectId, id, version })} panelHost={authoringPanelHost} activePanel={workspaceTab === "authoring" ? "design" : workspaceTab === "checks" ? "checks" : "conversation"} onWriterContext={value => setSessionWriterChoice(current => { const next = value ? { apiBase, projectId, ...value } : null; return current?.apiBase === next?.apiBase && current?.projectId === next?.projectId && current?.sessionId === next?.sessionId && current?.choice?.fingerprint === next?.choice?.fingerprint ? current : next; })} onNavigate={navigateAuthoring} initialIdea={mainAgentInitialIdea?.apiBase === apiBase && mainAgentInitialIdea.projectId === projectId ? mainAgentInitialIdea.idea : undefined} draftSelection={!draftDirty && !draftLoading && draft?.project_id === projectId && draft.scene_id === sceneId && draftSelectionRange ? { ...draftSelectionRange, draftId: draft.id } : null} currentSceneId={readingChapter ? undefined : sceneId} currentChapterId={readingChapter?.id ?? selectedProject?.chapters.find(chapter => chapter.scenes.some(scene => scene.id === sceneId))?.id} onOpenSettings={() => setActiveTab("settings")} canReview={canReview} onStructureApplied={async id => { if (activeApiBaseRef.current !== apiBase || activeProjectIdRef.current !== projectId) return; requestProposalNavigation(uiText.authoring.title, () => { void runAction("authoring-structure-refresh", async () => { await refreshWorkspace(projectId, id); await refreshGraphPreview(projectId); setContextPack(null); }); }); }} canGenerate={canGenerate && projectLanguageReady} modelReady={taskConnectionReady(agentSettings, "discussion")} usingChatGPTPlan={resolvedTask(agentSettings, "discussion")?.auth_mode === "chatgpt_plan"} modelLabel={modelExecutionLabel(resolvedTask(agentSettings, "discussion"))} effortKey={JSON.stringify(resolvedTask(agentSettings, "discussion"))} sources={sourceDocuments} proposals={proposals} scenes={selectedProject?.chapters.flatMap(chapter => chapter.scenes) ?? []} names={graphPreview?.project_id === projectId ? Object.fromEntries(graphPreview.nodes.map(node => [node.id, node.label])) : {}} draft={draft} draftDirty={draftDirty || draftLoading} onHandoff={(id, savedDraft) => requestProposalNavigation(uiText.authoring.handoff, () => { setReadingChapterId(null); setChapterSelection(null); setAgentTarget("scene"); setSelectedAgentSourceIds(new Set()); setAgentDiscussionForm({ ...defaultAgentDiscussionForm, mode: savedDraft?.text.trim() ? "revise_scene" : "create_scene", instruction: savedDraft?.text.trim() ? uiText.authoring.revisionInstruction : uiText.authoring.handoffInstruction, includeLatestDraft: Boolean(savedDraft?.text.trim()) }); setSceneId(id); setWorkspaceTab("write"); setActiveTab("agent"); setContextPack(null); })} />
+            <AuthoringStudio stagedMemory={stagedMemory} clearMemory={() => setStagedMemory(null)}
+              key={`authoring:${apiBase}:${projectId}`} apiBase={apiBase} projectId={projectId} projectLanguage={selectedProject?.language ?? ""} active={true} layout="dock" bootstrapSessionId={bootstrapSessionId} sessionNavigation={sessionNavigation?.apiBase === apiBase && sessionNavigation.projectId === projectId ? sessionNavigation : undefined} onActiveSessionChange={(id, version) => setActiveMainSession(current => current?.apiBase === apiBase && current.projectId === projectId && current.id === id && current.version === version ? current : { apiBase, projectId, id, version })} panelHost={authoringPanelHost} activePanel={workspaceTab === "authoring" ? "design" : workspaceTab === "checks" ? "checks" : "conversation"} onWriterContext={value => setSessionWriterChoice(current => { const next = value ? { apiBase, projectId, ...value } : null; return current?.apiBase === next?.apiBase && current?.projectId === next?.projectId && current?.sessionId === next?.sessionId && current?.choice?.fingerprint === next?.choice?.fingerprint ? current : next; })} onNavigate={navigateAuthoring} initialIdea={mainAgentInitialIdea?.apiBase === apiBase && mainAgentInitialIdea.projectId === projectId ? mainAgentInitialIdea.idea : undefined} draftSelection={!draftDirty && !draftLoading && draft?.project_id === projectId && draft.scene_id === sceneId && draftSelectionRange ? { ...draftSelectionRange, draftId: draft.id } : null} currentSceneId={readingChapter ? undefined : sceneId} currentChapterId={readingChapter?.id ?? selectedProject?.chapters.find(chapter => chapter.scenes.some(scene => scene.id === sceneId))?.id} onOpenSettings={() => setActiveTab("settings")} canReview={canReview} onStructureApplied={async id => { if (activeApiBaseRef.current !== apiBase || activeProjectIdRef.current !== projectId) return; requestProposalNavigation(uiText.authoring.title, () => { void runAction("authoring-structure-refresh", async () => { await refreshWorkspace(projectId, id); await refreshGraphPreview(projectId); setContextPack(null); }); }); }} canGenerate={canGenerate && projectLanguageReady} modelReady={taskConnectionReady(agentSettings, "discussion")} usingChatGPTPlan={resolvedTask(agentSettings, "discussion")?.auth_mode === "chatgpt_plan"} modelLabel={modelExecutionLabel(resolvedTask(agentSettings, "discussion"))} effortKey={JSON.stringify(resolvedTask(agentSettings, "discussion"))} sources={sourceDocuments} proposals={proposals} scenes={selectedProject?.chapters.flatMap(chapter => chapter.scenes) ?? []} names={graphPreview?.project_id === projectId ? Object.fromEntries(graphPreview.nodes.map(node => [node.id, node.label])) : {}} draft={draft} draftDirty={draftDirty || draftLoading} onHandoff={(id, savedDraft) => requestProposalNavigation(uiText.authoring.handoff, () => { setReadingChapterId(null); setChapterSelection(null); setAgentTarget("scene"); setSelectedAgentSourceIds(new Set()); setAgentDiscussionForm({ ...defaultAgentDiscussionForm, mode: savedDraft?.text.trim() ? "revise_scene" : "create_scene", instruction: savedDraft?.text.trim() ? uiText.authoring.revisionInstruction : uiText.authoring.handoffInstruction, includeLatestDraft: Boolean(savedDraft?.text.trim()) }); setSceneId(id); setWorkspaceTab("write"); setActiveTab("agent"); setContextPack(null); })} />
           </MainAgentDock>}
           </WorkFolderSplit>
         </main>
@@ -4106,6 +4227,11 @@ export default function App() {
             draftDirty={draftDirty}
             draftSelection={draftSelection}
             form={agentDiscussionForm}
+            previousExcerpt={agentDiscussionForm.mode === "create_scene" && !!endpoint && !requiresSemanticReview &&
+              !draft?.text.trim() && !draftLoading &&
+              <PreviousExcerpt key={JSON.stringify([apiBase, endpoint])} apiBase={apiBase} endpoint={endpoint}
+                disabled={busy !== null} zh={uiLocale !== "en-US"} choice={agentDiscussionForm.prior}
+                onChange={prior => setAgentDiscussionForm(current => ({ ...current, prior }))} />}
             hasScene={hasScene}
             llmConfigured={discussionConfigured}
             modelExecution={discussionExecution}
@@ -4258,6 +4384,7 @@ function UnsavedProposalDialog({
 }
 
 function AgentDiscussionPanel({
+  previousExcerpt,
   busy,
   canDiscuss,
   crossLanguagePolicy,
@@ -4295,6 +4422,7 @@ function AgentDiscussionPanel({
   draftDirty: boolean;
   draftSelection: string;
   form: AgentDiscussionForm;
+  previousExcerpt?: React.ReactNode;
   hasScene: boolean;
   llmConfigured: boolean;
   modelExecution: ModelExecution | null;
@@ -4306,7 +4434,7 @@ function AgentDiscussionPanel({
   onRestoreDraft: () => void;
   onSubmit: () => void;
   onPreview: () => void;
-  prosePreview: VisibilityPreview | null;
+  prosePreview: VisibilityPreview | { previous_scene_input: PriorInput } | null;
   onToggleSource: (sourceId: string) => void;
   onUseDraftSelection: () => void;
   result: AgentDiscussionResult | null;
@@ -4437,8 +4565,11 @@ function AgentDiscussionPanel({
             placeholder={uiText.agentDiscussion.selectionPlaceholder}
           />
         </label>}
+        {previousExcerpt}
         <p>{uiText.writerVisibility.editGrant}</p>
-        {prosePreview && <VisibilityActualPreview preview={prosePreview} />}
+        {prosePreview && ("previous_scene_input" in prosePreview
+          ? <div className="prior-excerpt"><strong>{uiText.library.priorExcerptOnly}</strong><pre>{prosePreview.previous_scene_input.excerpt}</pre></div>
+          : <VisibilityActualPreview preview={prosePreview} />)}
         <div className="agent-actions">
           {form.mode !== "discuss" && <button type="button" disabled={!canPreview} onClick={onPreview}>{uiText.writerVisibility.preview}</button>}
           <button type="button" className="primary" onClick={onSubmit} disabled={!canSubmit}>
@@ -6353,6 +6484,7 @@ function LibraryTreeItem({
 }
 
 function DocumentReader({
+  intake,
   busy,
   canGenerate,
   canAdoptSources,
@@ -6379,6 +6511,7 @@ function DocumentReader({
   busy: string | null;
   canGenerate: boolean;
   canAdoptSources: boolean;
+  intake?: React.ReactNode;
   structureReady: boolean;
   structureModelLabel: string;
   crossLanguagePolicy: CrossLanguagePolicy;
@@ -6473,6 +6606,7 @@ function DocumentReader({
           <span>{formatStatus(doc.extraction_status)}</span>
         </div>
       </div>
+      {intake}
       <details className="source-reader-controls"><summary>{uiText.manuscript.sourceAdvanced}</summary>
       <details className="source-language-disclosure"><summary>{uiText.language.sourceLanguageLabel}: {formatSourceLanguage(doc.language)}</summary>
       <div className="source-language-editor">
@@ -6539,7 +6673,7 @@ function DocumentReader({
           >
             <MessageSquare size={14} /> {uiText.library.useWithAgent}
           </button>
-          <details className="source-advanced-actions"><summary>{uiText.manuscript.sourceAdvanced}</summary><small>{doc.id} · {formatFileSize(doc.byte_size)}</small><small>{uiText.library.buildStructure}: {structureModelLabel}</small><div>
+          <details className="source-advanced-actions"><summary>{uiText.manuscript.sourceAdvanced}</summary><small>{doc.id} · {formatFileSize(doc.byte_size)}</small><small>{uiText.library.buildStructure}: {structureModelLabel}</small><small>{uiText.library.analysisLimit}</small><div>
           <button
             disabled={!canAnalyzeStructure}
             onClick={() => onAnalyzeStructure(summary)}
